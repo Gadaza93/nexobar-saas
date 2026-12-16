@@ -1375,7 +1375,12 @@ function saveFloorLayout() {
 function applyRemoteFloorPlan(remote, localPlan = state.profile?.floorPlan) {
   if (typeof isDemoMode === 'function' && isDemoMode()) return false;
   if (!remote || !Array.isArray(remote.tables) || !remote.tables.length) return false;
-  if ((Number(remote.updatedAt) || 0) <= (Number(localPlan?.updatedAt) || 0)) { if (localPlan && state.profile) state.profile.floorPlan = localPlan; return false; }
+  // Con la misma fecha también se aplica si las mesas en pantalla no son las del plano: así se corrigen los equipos que
+  // se vincularon con una versión que anotaba el plano sin ponerlo. Prueba: scratch/test-plano-equipo-nuevo.js
+  const remoteAt = Number(remote.updatedAt) || 0, localAt = Number(localPlan?.updatedAt) || 0;
+  const mismasMesas = remote.tables.every(r => state.tables.some(t => t.id === String(r?.id)))
+    && state.tables.every(t => activeOrderForTable(t.id) || remote.tables.some(r => String(r?.id) === t.id));
+  if (localPlan && (remoteAt < localAt || (remoteAt === localAt && mismasMesas))) { if (state.profile) state.profile.floorPlan = localPlan; return false; }
   const incoming = remote.tables.filter(r => r && r.id).map(r => { const tipo = r.tipo === 'mostrador' ? 'mostrador' : 'mesa', t = { id: String(r.id), name: String(r.name || 'Mesa').slice(0, 40), zone: String(r.zone || 'Salón').slice(0, 40), tipo, posX: Number(r.posX), posY: Number(r.posY) }; if (tipo === 'mostrador') t.type = 'bar'; return t; });
   const kept = state.tables.filter(t => activeOrderForTable(t.id) && !incoming.some(r => r.id === t.id));
   state.tables = ensureTableLayout([...incoming, ...kept]);

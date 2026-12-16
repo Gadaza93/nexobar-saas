@@ -1947,7 +1947,9 @@ async function pullAllFromSupabase(businessId) {
         const serverNow = await fetchServerTime(sb);
         if (serverNow && typeof registerLicenseCheck === "function") registerLicenseCheck(serverNow);
         if (typeof state !== "undefined" && state) {
-          const localFloorPlan = state.profile?.floorPlan; // antes de mezclar: la configuración remota trae su propio floorPlan
+          // Antes de mezclar: la configuración remota trae su propio floorPlan. null y no undefined: con undefined,
+          // applyRemoteFloorPlan tomaría su valor por defecto (el perfil ya mezclado) y compararía el plano consigo mismo
+          const localFloorPlan = state.profile?.floorPlan ?? null;
           const { orders: _pedidosEnConfig, ...configSinPedidos } = negData.configuracion || {}; // los pedidos no van al perfil
           state.profile = {
             ...state.profile,
