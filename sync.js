@@ -1036,6 +1036,87 @@ async function deleteSale(saleId) {
 }
 
 // Sincronización dedicada de productos e inventario con Supabase
+/* ---------- Fotos de los productos (tabla fotos_productos) ----------
+   En su propia tabla: la fila de productos cambia con cada venta y arrastraría la foto. imagePending: foto cambiada en
+   esta caja y sin subir. imageCloud: updated_at de la foto de la nube que esta caja ya tiene (se compara por igualdad,
+   sin relojes). Sin la tabla (supabase/sql/2026-12-16_fotos_productos.sql sin aplicar) no se hace nada.
+   Prueba: scratch/test-fotos-entre-cajas.js */
+let fotosMode = null, fotosEnCurso = null, fotosTimer = null;
+
+async function usaTablaFotos(sb) {
+  if (fotosMode !== null) return fotosMode;
+  const { error } = await sb.from("fotos_productos").select("id").limit(1);
+  if (!error) fotosMode = true;
+  else if (/fotos_productos|relation|does not exist|schema cache/i.test(error.message || "")) fotosMode = false;
+  return fotosMode === true; // otro error (p. ej. sin red): no se decide todavía
+}
+
+function syncFotos() {
+  if (!fotosEnCurso) fotosEnCurso = sincronizarFotos().finally(() => { fotosEnCurso = null; });
+  return fotosEnCurso;
+}
+
+// Tras una descarga o un aviso en vivo de productos; como mucho una consulta cada pocos segundos
+function scheduleFotos() {
+  if (fotosTimer) return;
+  fotosTimer = setTimeout(() => { fotosTimer = null; syncFotos(); }, 2500);
+  if (fotosTimer && fotosTimer.unref) fotosTimer.unref();
+}
+
+async function sincronizarFotos() {
+  if (isDemoMode() || typeof state === "undefined" || !Array.isArray(state?.products)) return { ok: true };
+  const sb = getClient();
+  if (!sb || !isTerminalLinked()) return { ok: true };
+  try {
+    if (!(await usaTablaFotos(sb)) || !(await hasAuthSession())) return { ok: true };
+    const bId = getBusinessId();
+    const lista = await fetchAllRows(sb, "fotos_productos", bId, "id,updated_at");
+    if (!lista.complete) return { ok: false, error: lista.error?.message };
+    const enNube = new Map(lista.rows.map(r => [String(r.id), r.updated_at]));
+    const bajar = [];
+    let cambios = 0, fallo = null;
+    for (const p of [...state.products]) {
+      const id = String(p.id);
+      if (p.imagePending || (p.image && !enNube.has(id))) {
+        if (isPendingSync(p)) continue; // primero sube el producto
+        const imagen = p.image || null, ahora = new Date().toISOString();
+        const { data, error } = await sb.from("fotos_productos")
+          .upsert({ id, business_id: bId, imagen, updated_at: ahora }, { onConflict: "id" })
+          .select("updated_at");
+        if (error || !data?.[0]) { fallo = error?.message || "Sin respuesta"; continue; }
+        p.imageCloud = data[0].updated_at;
+        if ((p.image || null) === imagen) delete p.imagePending;
+        cambios++;
+        // El aviso en vivo de productos es el que hace que las otras cajas vengan por la foto
+        await sb.from("productos").update({ updated_at: ahora }).eq("id", id).eq("business_id", bId);
+      } else if (enNube.has(id) && enNube.get(id) !== p.imageCloud) {
+        bajar.push(id);
+      }
+    }
+    if (bajar.length) {
+      const { rows, error } = await fetchRowsByIds(sb, "fotos_productos", bId, bajar);
+      if (error) fallo = error.message;
+      for (const row of rows) {
+        const p = state.products.find(x => String(x.id) === String(row.id));
+        if (!p || p.imagePending) continue;
+        if (row.imagen && !/^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,[a-z0-9+/=\s]+$/i.test(row.imagen)) continue;
+        p.image = row.imagen || null;
+        p.imageCloud = row.updated_at;
+        cambios++;
+      }
+    }
+    if (cambios) {
+      if (typeof scheduleSave === "function") scheduleSave();
+      if (typeof renderAll === "function") loginAbierto() || renderAll();
+    }
+    if (fallo) console.warn("[NexoSync] ⚠️ Fotos:", fallo);
+    return fallo ? { ok: false, error: fallo } : { ok: true };
+  } catch (err) {
+    console.warn("[NexoSync] ⚠️ Fotos excepción:", err.message);
+    return { ok: false, error: err.message };
+  }
+}
+
 async function syncProductos(options = {}) {
   if (isDemoMode()) {
     const rawProds = (typeof state !== "undefined" && Array.isArray(state.products)) ? state.products : [];
@@ -1844,6 +1925,7 @@ async function syncAll(options = {}) {
 
   // --- 2. PRODUCTOS ---
   results.productos = await syncProductos(options);
+  scheduleFotos();
 
   // --- 3. VENTAS (syncSales / pushSales) ---
   results.ventas = await syncSales(options);
@@ -2210,6 +2292,7 @@ async function pullAllFromSupabase(businessId) {
             }
           });
           results.productos = prodData.length;
+          scheduleFotos();
         }
       }
     } catch (e) {
@@ -2557,6 +2640,7 @@ function setupRealtime() {
       .on("postgres_changes", { event: "*", schema: "public", table: "productos", filter: `business_id=eq.${bId}` }, payload => {
         if (payload?.new) {
           const p = payload.new;
+          scheduleFotos();
           if (typeof state !== "undefined" && Array.isArray(state.products)) {
             const existing = state.products.find(x => x.id === p.id);
             const cloudStock = Number(p.stock ?? 0);
@@ -2950,6 +3034,7 @@ rootScope.NexoSync = {
   mergeRemoteOrders,
   syncCashShift,
   syncAdminPin,
+  syncFotos,
   applyAdminPinLocally,
   syncProductos,
   pullAllFromSupabase,
