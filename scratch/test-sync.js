@@ -42,6 +42,7 @@ const mockWindow = {
           select: () => ({
             eq: () => ({
               order: () => ({ limit: async () => ({ data: [], error: null }) }),
+              maybeSingle: async () => ({ data: { configuracion: {} }, error: null }),
               then: (cb) => cb({ data: [], error: null })
             })
           }),

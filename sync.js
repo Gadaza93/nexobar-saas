@@ -684,12 +684,85 @@ function configuracionNegocio(prof, { orders, cashShift } = {}) {
   };
 }
 
+/* ---------- Meseros y cajeros entre equipos (negocios.configuracion.equipo) ----------
+   Los usuarios no se borran, solo se desactivan: las listas se unen por id y de cada persona gana el cambio más reciente
+   (updatedAt). El administrador principal de cada equipo no entra aquí: su PIN viaja en admin_hash. La unión se hace al
+   descargar, en tiempo real y antes de cada escritura de la fila, porque esa escritura reemplaza la configuración entera.
+   Prueba: scratch/test-equipo-entre-cajas.js */
+function fichaUsuario(u) {
+  return {
+    id: String(u.id), name: String(u.name), role: u.role, salt: u.salt, pinHash: u.pinHash,
+    active: u.active !== false, mustChangePin: Boolean(u.mustChangePin),
+    createdAt: Number(u.createdAt) || 0, pinAt: Number(u.pinAt) || 0,
+    updatedAt: Math.max(Number(u.updatedAt) || 0, Number(u.pinAt) || 0, Number(u.createdAt) || 0)
+  };
+}
+
+function unirEquipo(...listas) {
+  const porId = new Map();
+  for (const u of listas.flatMap(l => (Array.isArray(l) ? l : []))) {
+    if (!u || !u.id || !u.name || !u.salt || !u.pinHash || !["admin", "cajero", "mesero"].includes(u.role)) continue;
+    const f = fichaUsuario(u), previa = porId.get(f.id);
+    if (!previa || f.updatedAt > previa.updatedAt || (f.updatedAt === previa.updatedAt && JSON.stringify(f) > JSON.stringify(previa))) porId.set(f.id, f);
+  }
+  // La misma persona creada por separado en dos equipos (antes de que se sincronizaran): queda la más reciente
+  const porNombre = new Map();
+  for (const f of porId.values()) {
+    const clave = f.name.trim().toLowerCase(), previa = porNombre.get(clave);
+    if (!previa || f.updatedAt > previa.updatedAt || (f.updatedAt === previa.updatedAt && previa.id > f.id)) porNombre.set(clave, f);
+  }
+  return [...porNombre.values()].sort((a, b) => a.createdAt - b.createdAt || (b.id > a.id ? -1 : 1));
+}
+
+function usuariosCompartidos() {
+  if (typeof state === "undefined" || !Array.isArray(state?.users)) return [];
+  const principal = state.users.find(u => u.role === "admin");
+  return state.users.filter(u => u !== principal);
+}
+
+function applyRemoteTeam(remoto) {
+  if (typeof state === "undefined" || !state || isDemoMode()) return;
+  if (!Array.isArray(state.users)) state.users = [];
+  const principal = state.users.find(u => u.role === "admin");
+  const unido = unirEquipo(remoto, usuariosCompartidos());
+  if (state.profile) {
+    state.profile.equipo = unido;
+    // Esta caja tiene a alguien, o un cambio, que la nube no: se sube
+    if (JSON.stringify(unido) !== JSON.stringify(unirEquipo(remoto))) {
+      state.profile.sync_status = "pending";
+      scheduleSync();
+    }
+  }
+  const nombrePrincipal = String(principal?.name || "").trim().toLowerCase();
+  const antes = new Map(state.users.map(u => [String(u.id), u]));
+  const usuarios = [
+    ...(principal ? [principal] : []),
+    ...unido
+      .filter(f => f.id !== String(principal?.id) && f.name.trim().toLowerCase() !== nombrePrincipal)
+      .map(f => ({ ...(antes.get(f.id)?.lastLogin ? { lastLogin: antes.get(f.id).lastLogin } : {}), ...f }))
+  ];
+  const firma = lista => JSON.stringify(unirEquipo(lista));
+  if (firma(usuarios) === firma(state.users) && usuarios.length === state.users.length) return;
+  state.users = usuarios;
+  if (typeof scheduleSave === "function") scheduleSave();
+  try {
+    if (loginAbierto()) { if (typeof renderLogin === "function") renderLogin(); }
+    else if (typeof session !== "undefined" && session && typeof me === "function" && typeof showLogin === "function" && !me()) showLogin(); // desactivaron a quien estaba adentro
+    else if (typeof renderTeam === "function") renderTeam();
+  } catch (e) { /* sin interfaz */ }
+}
+
 /* Escritura de la fila del negocio. En Supabase las cajas solo pueden ACTUALIZAR `nombre` y `configuracion` (permisos
    por columna) y no pueden crear filas: así un bar no puede tocar activo, plan ni fecha_vencimiento. La fila la crea el
    SuperAdmin (admin_create_negocio). Antes se usaba upsert con todas las columnas y Supabase lo rechazaba siempre (403). */
 async function actualizarNegocio(sb, payload) {
+  // La escritura reemplaza la configuración entera: primero se une el equipo con el que ya hay, o esta caja borraría
+  // a los meseros creados en otra desde su última descarga
+  const { data: actual, error: leerErr } = await sb.from("negocios").select("configuracion").eq("id", String(payload.id)).maybeSingle();
+  if (leerErr) return { error: leerErr };
+  const equipo = unirEquipo(actual?.configuracion?.equipo, payload.configuracion?.equipo, usuariosCompartidos());
   const { data, error } = await sb.from("negocios")
-    .update({ nombre: payload.nombre, configuracion: payload.configuracion })
+    .update({ nombre: payload.nombre, configuracion: { ...payload.configuracion, equipo } })
     .eq("id", String(payload.id))
     .select("id");
   if (error) return { error };
@@ -1987,6 +2060,7 @@ async function pullAllFromSupabase(businessId) {
           if (remotePin || (cfgPin.admin_salt && cfgPin.admin_hash)) {
             applyAdminPinLocally(remotePin, cfgPin.admin_salt, cfgPin.admin_hash, cfgPin.admin_pin_at);
           }
+          applyRemoteTeam(cfgPin.equipo);
 
           results.negocios = 1;
         }
@@ -2564,6 +2638,7 @@ function setupRealtime() {
             if (newAdminPin || (cfgPin.admin_salt && cfgPin.admin_hash)) {
               applyAdminPinLocally(newAdminPin, cfgPin.admin_salt, cfgPin.admin_hash, cfgPin.admin_pin_at);
             }
+            if (row.configuracion) applyRemoteTeam(cfgPin.equipo);
 
             const remoteShift = row.configuracion?.cashShift;
             if (remoteShift && typeof remoteShift === "object") {

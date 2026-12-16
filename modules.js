@@ -67,10 +67,19 @@ function hashPin(pin, salt) { return cyrb53(`${salt}:${pin}`); }
 function uid(prefix = 'id') { return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`; }
 globalThis.uid = globalThis.uid || uid;
 function newUser(name, role, pin) { const salt = Math.random().toString(36).slice(2, 10); return { id: uid('usr'), name, role, salt, pinHash: hashPin(pin, salt), active: true, createdAt: Date.now() }; }
-function setUserPin(user, pin) { user.salt = Math.random().toString(36).slice(2, 10); user.pinHash = hashPin(pin, user.salt); user.pinAt = Date.now(); } // pinAt: el PIN más reciente gana al sincronizar
+function setUserPin(user, pin) { user.salt = Math.random().toString(36).slice(2, 10); user.pinHash = hashPin(pin, user.salt); user.pinAt = Date.now(); tocarUsuario(user); } // pinAt: el PIN más reciente gana al sincronizar
+// Fecha del último cambio de la persona (nombre, rol, activo o PIN): entre equipos gana la más reciente
+function tocarUsuario(user) { user.updatedAt = Math.max(Date.now(), (Number(user.updatedAt) || 0) + 1); }
+// Meseros y cajeros viajan en la configuración del negocio: se marca para subirla
+function subirEquipo() {
+  if (state.profile) state.profile.sync_status = 'pending';
+  globalThis.NexoSync?.scheduleSync?.();
+}
 globalThis.cyrb53 = cyrb53;
 globalThis.hashPin = hashPin;
 globalThis.setUserPin = setUserPin;
+globalThis.tocarUsuario = tocarUsuario;
+globalThis.newUser = newUser;
 
 /* Completa los datos nuevos al cargar o restaurar un respaldo (se llama desde normalizeState). */
 function ensureExtras(s) {
@@ -268,7 +277,7 @@ function savePin() {
   if (!/^\d{4}$/.test(pin)) return showToast('El PIN debe tener exactamente 4 números.');
   if (pin !== confirm) return showToast('Los dos PIN no coinciden.');
   if (hashPin(pin, user.salt) === user.pinHash) return showToast('Elige un PIN diferente al actual.');
-  setUserPin(user, pin); user.mustChangePin = false; logAudit('PIN cambiado', user.name); saveState();
+  setUserPin(user, pin); user.mustChangePin = false; logAudit('PIN cambiado', user.name); subirEquipo(); saveState();
   forcedPinChange = false; document.querySelector('#pinDialog').close(); renderAll(); showToast('PIN actualizado.');
   if (user.role === 'admin' && globalThis.NexoSync?.syncAdminPin) {
     globalThis.NexoSync.syncAdminPin(pin, user).catch(err => console.warn('[NexoSync] Error syncAdminPin:', err));
@@ -311,6 +320,7 @@ function saveUser() {
     const changes = [];
     if (user.name !== name) changes.push(`nombre «${user.name}» → «${name}»`); if (user.role !== role) changes.push(`rol ${ROLE_LABELS[user.role]} → ${ROLE_LABELS[role]}`); if ((user.active !== false) !== active) changes.push(active ? 'reactivado' : 'desactivado'); if (pin) changes.push('PIN restablecido');
     Object.assign(user, { name, role, active });
+    tocarUsuario(user);
     if (pin) {
       setUserPin(user, pin);
       user.mustChangePin = user.id !== me()?.id;
@@ -328,7 +338,7 @@ function saveUser() {
     }
     logAudit('Usuario creado', `${name} · ${ROLE_LABELS[role]}`);
   }
-  saveState(); document.querySelector('#userDialog').close(); renderAll(); if (!me()) showLogin(); showToast('Usuario guardado.');
+  subirEquipo(); saveState(); document.querySelector('#userDialog').close(); renderAll(); if (!me()) showLogin(); showToast('Usuario guardado.');
 }
 
 /* ============ Facturas: ver, corregir y eliminar ============ */
