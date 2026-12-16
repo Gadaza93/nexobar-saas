@@ -302,7 +302,7 @@ async function storageInit() {
    El token de la terminal vinculada se guarda en localStorage con clave propia para que, al recargar o
    reiniciar la app, las consultas sigan como 'authenticated'. NO va dentro de `state`: así no viaja al
    archivo espejo ni a los respaldos. Sin localStorage (Node, modo privado) queda solo en memoria. */
-const AUTH_STORAGE_KEY = 'nexobar-auth';
+const AUTH_STORAGE_KEY = 'nexobar-auth-vps'; // clave nueva al mudarse al VPS: la sesión de Supabase en la nube no sirve allá
 const authMemory = {};
 const authStorage = {
   getItem(key) { try { const value = localStorage.getItem(key); return value ?? authMemory[key] ?? null; } catch { return authMemory[key] ?? null; } },

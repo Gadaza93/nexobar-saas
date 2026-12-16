@@ -1,6 +1,6 @@
 // Motor de sincronización NexoBar
-const SUPABASE_URL = "https://fthjtbhxqqzqpyhtynaa.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_qg2FVUMhBsIshhIRCOGISg_vLF1PLuy";
+const SUPABASE_URL = "https://api-nexobar.netxpremium.com";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3NDU3NjYyLCJleHAiOjIxMTI4MTc2NjJ9.oy3qs9djXXFF6V0K-_tctKAqOD4To1A2vgKQa30bwI4";
 const DEFAULT_BUSINESS_ID = "nexobar_default";
 
 let syncClient = null;
@@ -192,7 +192,7 @@ function getClient() {
           persistSession: true,
           autoRefreshToken: true,
           detectSessionInUrl: false,
-          storageKey: globalThis.AUTH_STORAGE_KEY || "nexobar-auth",
+          storageKey: globalThis.AUTH_STORAGE_KEY || "nexobar-auth-vps",
           ...(globalThis.authStorage ? { storage: globalThis.authStorage } : {})
         }
       });

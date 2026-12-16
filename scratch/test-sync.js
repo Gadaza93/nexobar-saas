@@ -105,8 +105,8 @@ require('../sync.js');
 const NexoSync = globalThis.NexoSync || global.NexoSync || mockWindow.NexoSync;
 
 assert(NexoSync, 'NexoSync must be globally exported');
-assert.strictEqual(NexoSync.SUPABASE_URL, 'https://fthjtbhxqqzqpyhtynaa.supabase.co');
-assert.strictEqual(NexoSync.SUPABASE_KEY, 'sb_publishable_qg2FVUMhBsIshhIRCOGISg_vLF1PLuy');
+assert.strictEqual(NexoSync.SUPABASE_URL, 'https://api-nexobar.netxpremium.com');
+assert.strictEqual(NexoSync.SUPABASE_KEY, 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3NDU3NjYyLCJleHAiOjIxMTI4MTc2NjJ9.oy3qs9djXXFF6V0K-_tctKAqOD4To1A2vgKQa30bwI4');
 console.log('✓ NexoSync initialization and credentials verified');
 
 // 3. Test Business ID resolution

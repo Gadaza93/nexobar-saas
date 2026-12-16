@@ -87,13 +87,13 @@ const NexoSync = require('../sync.js');
   // --- 1c. La sesión de Supabase Auth persiste entre recargas ---
   assert.strictEqual(clientOptions.auth.persistSession, true);
   assert.strictEqual(clientOptions.auth.autoRefreshToken, true);
-  assert.strictEqual(clientOptions.auth.storageKey, 'nexobar-auth');
+  assert.strictEqual(clientOptions.auth.storageKey, 'nexobar-auth-vps');
   assert.strictEqual(clientOptions.auth.storage, globalThis.authStorage);
-  globalThis.authStorage.setItem('nexobar-auth', '{"access_token":"x"}');
-  assert.strictEqual(globalThis.authStorage.getItem('nexobar-auth'), '{"access_token":"x"}');
-  globalThis.authStorage.removeItem('nexobar-auth');
-  assert.strictEqual(globalThis.authStorage.getItem('nexobar-auth'), null);
-  console.log('   ✅ El cliente guarda y renueva la sesión en el almacenamiento propio (nexobar-auth).');
+  globalThis.authStorage.setItem('nexobar-auth-vps', '{"access_token":"x"}');
+  assert.strictEqual(globalThis.authStorage.getItem('nexobar-auth-vps'), '{"access_token":"x"}');
+  globalThis.authStorage.removeItem('nexobar-auth-vps');
+  assert.strictEqual(globalThis.authStorage.getItem('nexobar-auth-vps'), null);
+  console.log('   ✅ El cliente guarda y renueva la sesión en el almacenamiento propio (nexobar-auth-vps).');
 
   // --- 1d. Sin sesión no se consulta Supabase (evita caer a 'anon') ---
   globalThis.state = { profile: { syncId: 'bar_900123' }, terminal: { businessId: 'bar_900123' } };
