@@ -122,7 +122,7 @@ const resumen = tabla => log.filter(l => l.table === tabla).reduce((s, l) => ({ 
   // 5. Falla la segunda página de ids de ventas: no se borra nada
   const antes = state.payments.length;
   nube.ventas = nube.ventas.filter(v => v.id !== 'pay-00008'); // borrado remoto que no se podrá confirmar
-  fallar = q => q.table === 'ventas' && q.columns === 'id' && q.gtId !== null; // falla cualquier página después de la primera
+  fallar = q => q.table === 'ventas' && /^id(,updated_at)?$/.test(q.columns) && q.gtId !== null; // falla cualquier página después de la primera
   r = await NexoSync.pullAllFromSupabase(BID);
   fallar = null;
   assert.strictEqual(r.ok, true, 'la descarga sigue con las demás tablas');
@@ -133,7 +133,7 @@ const resumen = tabla => log.filter(l => l.table === tabla).reduce((s, l) => ({ 
   // 6. Otra caja inserta ventas mientras se pagina (ids antes y después del cursor)
   let insertado = false;
   alPaginar = q => {
-    if (!insertado && q.table === 'ventas' && q.columns === 'id' && q.gtId !== null) {
+    if (!insertado && q.table === 'ventas' && /^id(,updated_at)?$/.test(q.columns) && q.gtId !== null) {
       insertado = true;
       nube.ventas.push({ ...nube.ventas[0], id: 'pay-00000a' }, { ...nube.ventas[0], id: 'pay-zz-final' });
     }

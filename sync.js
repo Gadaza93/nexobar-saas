@@ -452,7 +452,8 @@ function pendingSoldByProduct() {
 }
 const productById = id => ((typeof state !== "undefined" && state?.products) || []).find(p => String(p.id) === String(id));
 // La venta llegó a la nube: su trigger ya descontó, así que la base del producto baja lo mismo
-function markSaleUploaded(sale) {
+function markSaleUploaded(sale, record) {
+  if (record?.updated_at) sale.cloudAt = record.updated_at;
   // Solo una venta que estaba pendiente baja la base: re-subir una que la nube ya tenía no descuenta nada allá
   if (stockMode === true && isPendingSync(sale)) {
     Object.entries(saleStockEffect(sale)).forEach(([id, q]) => {
@@ -513,6 +514,80 @@ async function syncStockMovements(sb, bId) {
   } finally {
     stockUploads--;
   }
+}
+
+/* ---------- Columna meta de ventas y gastos ----------
+   Lleva lo que no tiene columna propia y las otras cajas necesitan: número de factura, mesero y cajero; medio de pago y
+   turno de gastos y compras (supabase/sql/2026-12-16_meta_ventas_gastos.sql). Se detecta sola: sin la columna todo sube
+   como antes, y se vuelve a preguntar cada 10 min para que aplicar el SQL no exija reiniciar las cajas.
+   Prueba: scratch/test-sync-entre-cajas.js */
+const META_REINTENTO_MS = 10 * 60 * 1000;
+const metaModo = { ventas: null, gastos: null }, metaRevisadaAt = { ventas: 0, gastos: 0 };
+async function usaMeta(sb, tabla) {
+  if (metaModo[tabla] === true) return true;
+  if (metaModo[tabla] === false && META_REINTENTO_MS > Date.now() - metaRevisadaAt[tabla]) return false;
+  try {
+    const { error } = await sb.from(tabla).select("id,meta").limit(1);
+    if (!error) metaModo[tabla] = true;
+    else if (/meta/i.test(error.message || "") && /column|schema cache|does not exist/i.test(error.message || "")) { metaModo[tabla] = false; metaRevisadaAt[tabla] = Date.now(); }
+    // Otro error (p. ej. sin red): no se decide todavía
+  } catch (e) { /* no se decide todavía */ }
+  return metaModo[tabla] === true;
+}
+const CAMPOS_META_VENTA = ["invoiceNo", "waiterId", "waiterName", "cashierId", "editedAt", "editedBy"];
+function metaVenta(p) {
+  if (!p?.invoiceNo) return null;
+  const meta = {};
+  CAMPOS_META_VENTA.forEach(k => { if (p[k] !== undefined && p[k] !== null) meta[k] = p[k]; });
+  return meta;
+}
+// Sin turno no se sabe nada propio del gasto (p. ej. uno bajado de antes de esta columna): no se inventa su medio de pago
+function metaGasto(g) {
+  return g?.shiftId ? { method: g.method || "Efectivo", shiftId: String(g.shiftId) } : null;
+}
+function camposMetaVenta(meta) {
+  const out = {};
+  if (meta && typeof meta === "object") CAMPOS_META_VENTA.forEach(k => { if (meta[k] !== undefined && meta[k] !== null) out[k] = meta[k]; });
+  return out;
+}
+// El consecutivo de esta caja nunca queda por detrás de un número que ya usó otra
+function adoptarConsecutivo(invoiceNo) {
+  const n = parseInt(String(invoiceNo || "").replace(/\D/g, ""), 10);
+  if (Number.isFinite(n) && n > (Number(state.invoiceCounter) || 0)) state.invoiceCounter = n;
+}
+// Sube filas añadiendo meta a las que lo tienen. Van en lotes separados: en un upsert, la columna que falta en algunas
+// filas llega como null y borraría el meta que ya hubiera en la nube.
+async function subirConMeta(sb, tabla, origen, records, metaDe) {
+  let lotes = [records];
+  if (await usaMeta(sb, tabla)) {
+    const con = [], sin = [];
+    records.forEach((r, i) => { const meta = metaDe(origen[i]); if (meta) con.push({ ...r, meta }); else sin.push(r); });
+    lotes = [con, sin].filter(l => l.length);
+  }
+  for (const lote of lotes) {
+    const { error } = await sb.from(tabla).upsert(lote.length === 1 ? lote[0] : lote, { onConflict: "id" });
+    if (error) return { error };
+  }
+  return { error: null };
+}
+
+/* Venta que cambió en la nube (factura corregida en otra caja). cloudAt es el updated_at de la versión que esta caja
+   conoce. Una venta con cambios locales sin subir no se toca: gana al subir. Devuelve true si cambió algo. */
+const mismaVersion = (a, b) => Date.parse(a || "") === Date.parse(b || "");
+function aplicarVentaRemota(sale, v) {
+  if (!sale || !v || isPendingSync(sale) || !v.updated_at || mismaVersion(sale.cloudAt, v.updated_at)) return false;
+  if (typeof marcarHistorialModificado === "function") marcarHistorialModificado("payments", sale);
+  sale.amount = Number(v.total ?? sale.amount);
+  sale.method = v.method || sale.method;
+  if (Array.isArray(v.payments)) sale.payments = v.payments;
+  if (Array.isArray(v.items)) sale.items = v.items;
+  if (typeof v.customer === "string") sale.customer = v.customer;
+  Object.assign(sale, camposMetaVenta(v.meta));
+  adoptarConsecutivo(v.meta?.invoiceNo);
+  sale.updated_at = toIsoDate(v.updated_at);
+  delete sale.updatedAt;
+  sale.cloudAt = v.updated_at;
+  return true;
 }
 
 function sanitizeVenta(p, bId) {
@@ -970,12 +1045,12 @@ async function syncSale(sale) {
     const saleRecord = sanitizeVenta(sale, bId);
     stockUploads++;
     let saleErr;
-    try { ({ error: saleErr } = await sb.from("ventas").upsert(saleRecord, { onConflict: "id" })); } finally { stockUploads--; }
+    try { ({ error: saleErr } = await subirConMeta(sb, "ventas", [sale], [saleRecord], metaVenta)); } finally { stockUploads--; }
     if (saleErr) {
       console.error(`[NexoSync] ❌ Error exacto al subir venta '${sale.id}':`, saleErr.message || saleErr, saleRecord);
       return { ok: false, error: saleErr.message };
     }
-    markSaleUploaded(sale);
+    markSaleUploaded(sale, saleRecord);
 
     // Modo anterior: subir de inmediato el stock absoluto de los productos vendidos (en modo movimientos lo descuenta el trigger)
     if (!deltas && Array.isArray(sale.items) && sale.items.length > 0 && typeof state !== "undefined" && Array.isArray(state.products)) {
@@ -1570,10 +1645,10 @@ async function syncSales(options = {}) {
       try {
 
       // Intento por lote primero
-      const { error: saleErr } = await sb.from("ventas").upsert(records, { onConflict: "id" });
+      const { error: saleErr } = await subirConMeta(sb, "ventas", sales, records, metaVenta);
 
       if (!saleErr) {
-        sales.forEach(markSaleUploaded);
+        sales.forEach((s, i) => markSaleUploaded(s, records[i]));
         console.log(`[NexoSync] ✅ Ventas: ${records.length} sincronizadas por lote.`);
       } else {
         console.warn("[NexoSync] ⚠️ Error en subida por lote de ventas:", saleErr.message || saleErr);
@@ -1586,12 +1661,12 @@ async function syncSales(options = {}) {
           const saleItem = sales[i];
           const singleRecord = sanitizeVenta(saleItem, bId);
           try {
-            const { error: singleErr } = await sb.from("ventas").upsert(singleRecord, { onConflict: "id" });
+            const { error: singleErr } = await subirConMeta(sb, "ventas", [saleItem], [singleRecord], metaVenta);
             if (singleErr) {
               console.error(`[NexoSync] ❌ Error exacto al subir venta ID '${saleItem.id}':`, singleErr.message || singleErr, singleRecord);
               failCount++;
             } else {
-              markSaleUploaded(saleItem);
+              markSaleUploaded(saleItem, singleRecord);
               successCount++;
             }
           } catch (ex) {
@@ -1711,7 +1786,7 @@ async function syncAll(options = {}) {
     const pendingExpenses = rawExpenses.filter(g => options.force || isPendingSync(g));
     if (pendingExpenses.length > 0) {
       const records = pendingExpenses.map(g => sanitizeGasto(g, bId));
-      const { error: gastoErr } = await sb.from("gastos").upsert(records, { onConflict: "id" });
+      const { error: gastoErr } = await subirConMeta(sb, "gastos", pendingExpenses, records, metaGasto);
       if (gastoErr) {
         console.warn("[NexoSync] ⚠️ Gastos / Compras:", gastoErr.message);
         results.gastos = { ok: false, count: pendingExpenses.length, error: gastoErr.message };
@@ -1826,12 +1901,12 @@ async function fetchRowsByIds(sb, table, bId, ids) {
 // únicamente las filas que este equipo no tiene. No depende de los relojes de las cajas.
 // remoteIds solo viene si la lista de ids llegó completa: sin ella no se debe borrar nada localmente.
 // desde ('AAAA-MM-DD'): solo las filas con fecha desde ese día (las ventas viejas quedan en la nube y en el archivo local).
-async function fetchMissingRows(sb, table, bId, knownIds, desde = null) {
-  const manifest = await fetchAllRows(sb, table, bId, "id", desde);
+async function fetchMissingRows(sb, table, bId, knownIds, desde = null, columns = "id") {
+  const manifest = await fetchAllRows(sb, table, bId, columns, desde);
   if (!manifest.complete) return { rows: [], remoteIds: null, error: manifest.error };
   const remoteIds = manifest.rows.map(r => String(r.id));
   const fetched = await fetchRowsByIds(sb, table, bId, remoteIds.filter(id => !knownIds.has(id)));
-  return { rows: fetched.rows, remoteIds: new Set(remoteIds), error: fetched.error };
+  return { rows: fetched.rows, remoteIds: new Set(remoteIds), manifest: manifest.rows, error: fetched.error };
 }
 
 async function pullAllFromSupabase(businessId) {
@@ -2072,8 +2147,29 @@ async function pullAllFromSupabase(businessId) {
       // Solo la ventana que la caja mantiene en memoria (storage.js): las ventas anteriores ya están en el archivo
       // local o, en un equipo nuevo, se quedan en la nube. Sin storage.js (pruebas de Node) se descarga todo.
       const ventanaVentas = typeof historialVentanaDesde === "function" ? historialVentanaDesde() : null;
-      const { rows: salesData, remoteIds: remoteSaleIds, error: salesErr } = await fetchMissingRows(sb, "ventas", bId, knownSaleIds, ventanaVentas);
+      const { rows: salesData, remoteIds: remoteSaleIds, manifest: salesManifest, error: salesErr } = await fetchMissingRows(sb, "ventas", bId, knownSaleIds, ventanaVentas, "id,updated_at");
       if (salesErr) console.warn("[NexoSync] Error descargando ventas:", salesErr.message);
+      // Facturas corregidas en otra caja: las conocidas cuyo updated_at ya no es el que esta caja vio
+      if (remoteSaleIds && st) {
+        const locales = new Map((st.payments || []).map(p => [String(p.id), p])), cambiadas = [];
+        (salesManifest || []).forEach(m => {
+          const local = locales.get(String(m.id));
+          if (!local || !m.updated_at || isPendingSync(local)) return;
+          if (!local.cloudAt) { local.cloudAt = m.updated_at; return; } // primera vez: es la versión de referencia
+          if (!mismaVersion(local.cloudAt, m.updated_at)) cambiadas.push(String(m.id));
+        });
+        if (cambiadas.length) {
+          const vistas = new Map(cambiadas.map(id => [id, locales.get(id).cloudAt]));
+          const { rows } = await fetchRowsByIds(sb, "ventas", bId, cambiadas);
+          let corregidas = 0;
+          rows.forEach(v => {
+            const local = locales.get(String(v.id));
+            if (local.cloudAt !== vistas.get(String(v.id))) return; // se subió o llegó otra versión durante la descarga
+            if (aplicarVentaRemota(local, v)) corregidas++;
+          });
+          if (corregidas) console.log(`[NexoSync] ✅ Facturas corregidas en otra caja: ${corregidas}.`);
+        }
+      }
       if (remoteSaleIds) {
         if (typeof state !== "undefined" && state) {
           // Eliminar localmente las ventas que fueron borradas en Supabase (si no estan pendientes).
@@ -2081,7 +2177,8 @@ async function pullAllFromSupabase(businessId) {
           // Una venta anterior a la ventana no viene en la lista: no se toca
           state.payments = state.payments.filter(p => isPendingSync(p) || remoteSaleIds.has(String(p.id)) || (ventanaVentas && !(p.date >= ventanaVentas)));
           state.payments.forEach(p => {
-            if (remoteSaleIds.has(String(p.id))) { p.sync_status = "synced"; p.synced = true; }
+            // Una corrección sin subir sigue pendiente aunque su id ya esté en la nube: darla por subida la perdía
+            if (remoteSaleIds.has(String(p.id)) && !(isPendingSync(p) && p.editedAt)) { p.sync_status = "synced"; p.synced = true; }
           });
 
           // Índices por id: con miles de ventas, buscar con find/includes dentro del forEach congela la pestaña
@@ -2104,7 +2201,10 @@ async function pullAllFromSupabase(businessId) {
               }
             } else {
               const parsedDate = v.fecha ? fechaLocalDe(v.fecha) : (typeof today === "function" ? today() : new Date().toISOString().slice(0, 10));
+              adoptarConsecutivo(v.meta?.invoiceNo);
               state.payments.push({
+                ...camposMetaVenta(v.meta),
+                cloudAt: v.updated_at,
                 id: String(v.id),
                 orderId: String(v.order_id || v.id),
                 amount: Number(v.total ?? 0),
@@ -2167,7 +2267,8 @@ async function pullAllFromSupabase(businessId) {
                   supplier: String(g.descripcion || "Proveedor"),
                   supplierId: g.proveedor_id ? String(g.proveedor_id) : null,
                   date: parsedDate,
-                  method: "Efectivo",
+                  method: g.meta?.method || "Efectivo",
+                  ...(g.meta?.shiftId ? { shiftId: String(g.meta.shiftId) } : {}),
                   lines: [],
                   total: Number(g.monto ?? 0),
                   createdAt: new Date(g.created_at || g.fecha || Date.now()).getTime(),
@@ -2184,7 +2285,8 @@ async function pullAllFromSupabase(businessId) {
                   category: String(g.categoria || "Gasto operativo"),
                   description: String(g.descripcion || "Gasto registrado"),
                   amount: Number(g.monto ?? 0),
-                  method: "Efectivo",
+                  method: g.meta?.method || "Efectivo",
+                  ...(g.meta?.shiftId ? { shiftId: String(g.meta.shiftId) } : {}),
                   date: parsedDate,
                   createdAt: new Date(g.created_at || g.fecha || Date.now()).getTime(),
                   created_at: toIsoDate(g.created_at || g.fecha),
@@ -2328,7 +2430,10 @@ function setupRealtime() {
           const sale = payload.new;
           if (typeof state !== "undefined" && Array.isArray(state.payments)) {
             if (!state.payments.some(p => p.id === sale.id)) {
+              adoptarConsecutivo(sale.meta?.invoiceNo);
               state.payments.unshift({
+                ...camposMetaVenta(sale.meta),
+                cloudAt: sale.updated_at,
                 id: sale.id,
                 orderId: sale.order_id,
                 amount: sale.total,
@@ -2356,6 +2461,13 @@ function setupRealtime() {
             }
           }
         }
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "ventas", filter: `business_id=eq.${bId}` }, payload => {
+        const sale = payload?.new;
+        if (!sale || typeof state === "undefined" || !Array.isArray(state.payments)) return;
+        if (!aplicarVentaRemota(state.payments.find(p => String(p.id) === String(sale.id)), sale)) return;
+        if (typeof scheduleSave === "function") scheduleSave();
+        if (typeof renderAll === "function") loginAbierto() || renderAll();
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "productos", filter: `business_id=eq.${bId}` }, payload => {
         if (payload?.new) {

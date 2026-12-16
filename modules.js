@@ -454,6 +454,7 @@ function saveInvoiceEdit() {
   payment.customer = document.querySelector('#invoiceCustomer').value.trim() || payment.customer;
   payment.payments = tenders; payment.method = tendersMethodLabel(tenders);
   payment.sync_status = 'pending'; // la corrección también se sube a Supabase (monto, productos y desglose)
+  payment.updated_at = new Date().toISOString(); delete payment.updatedAt; // versión nueva: así las otras cajas la vuelven a bajar
   payment.editedAt = Date.now(); payment.editedBy = actor().userName; payment.edits = [...(payment.edits || []), { at: payment.editedAt, by: payment.editedBy, reason, before }];
   globalThis.marcarHistorialModificado?.('payments', payment); // su mes se reescribe en IndexedDB aunque sea antiguo
   logAudit('Factura editada', `${payment.invoiceNo} · ${money.format(before.amount)} → ${money.format(payment.amount)}${before.method !== payment.method ? ` · ${before.method} → ${payment.method}` : ''}`, { reason, data: { before } });
@@ -859,7 +860,7 @@ function renderReports() {
   $('#profitReport').innerHTML = rowList([['Ventas netas', money.format(cur.total)], ['Costo de productos vendidos', money.format(cur.cost)], ['Utilidad bruta', money.format(cur.profit)], ['Margen bruto', `${cur.margin.toFixed(1)}%`], ['Mermas y faltantes (neto)', `− ${money.format(d.stockLoss)}`], ['Utilidad tras mermas', money.format(d.profitAfterLoss)]]);
   const purchasesTotal = d.purchases.reduce((s, p) => s + p.total, 0), expensesTotal = d.expenses.reduce((s, e) => s + e.amount, 0);
   $('#operationsReport').innerHTML = rowList([['Compras de mercancía', money.format(purchasesTotal)], ['Servicios y otros gastos', money.format(expensesTotal)], ['Flujo registrado', money.format(cur.total - purchasesTotal - expensesTotal)]]);
-  $('#expectedCashInClose').textContent = money.format(paymentsToday().filter(p => p.method === 'Efectivo').reduce((s, p) => s + p.amount, 0));
+  if ($('#closeDialog')?.open) renderCloseSummary(); // cierre abierto: esperado = base + ventas en efectivo − compras y gastos del turno
 
   // Comparativo con el período anterior
   $('#comparisonRange').textContent = `${shortDate(d.from)}${d.from === d.to ? '' : ' – ' + shortDate(d.to)} frente a ${shortDate(d.prev.from)}${d.prev.from === d.prev.to ? '' : ' – ' + shortDate(d.prev.to)}`;

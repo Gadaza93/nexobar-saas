@@ -13,6 +13,8 @@
 //   leer o escribir una columna inexistente de pedidos_activos devuelve el error de PostgREST.
 //   stockMovimientos: true simula supabase/sql/2026-10-28_stock_por_movimientos.sql (tabla movimientos_stock y los
 //   triggers ventas_stock y movimientos_stock_aplicar). Sin ella la tabla no existe, como antes de aplicar el SQL.
+//   metaVentasGastos: true simula supabase/sql/2026-12-16_meta_ventas_gastos.sql (columna meta en ventas y gastos);
+//   sb.__aplicarMeta() la «aplica» después.
 //   global.supabase = { createClient: () => sb };
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
@@ -36,10 +38,14 @@ function cantidadesVenta(items) {
   return out;
 }
 
-function createMockSupabase({ businessId = 'nexobar_default', authenticated = true, seed = {}, rpc = {}, pedidosConMeta = false, stockMovimientos = false } = {}) {
+function createMockSupabase({ businessId = 'nexobar_default', authenticated = true, seed = {}, rpc = {}, pedidosConMeta = false, stockMovimientos = false, metaVentasGastos = false } = {}) {
+  let conMetaVG = metaVentasGastos;
   const tables = {};
   const esquema = { pedidos_activos: pedidosConMeta ? [...PEDIDOS_COLS, 'meta'] : PEDIDOS_COLS };
-  const columnaInexistente = (table, cols) => (esquema[table] ? cols.find(c => !esquema[table].includes(c)) : null);
+  const columnaInexistente = (table, cols) => {
+    if ((table === 'ventas' || table === 'gastos') && !conMetaVG && cols.includes('meta')) return 'meta';
+    return esquema[table] ? cols.find(c => !esquema[table].includes(c)) : null;
+  };
   for (const [name, rows] of Object.entries(seed)) tables[name] = clone(rows);
   // Como en producción, la fila del negocio de la sesión ya existe (la crea el SuperAdmin con admin_create_negocio)
   if (businessId && !(tables.negocios || []).some(n => String(n.id) === String(businessId))) (tables.negocios = tables.negocios || []).push({ id: businessId, nombre: 'Negocio', telefono: '', configuracion: {}, activo: true });
@@ -189,6 +195,7 @@ function createMockSupabase({ businessId = 'nexobar_default', authenticated = tr
     },
     // Ayudas solo para pruebas
     __tables: tables,
+    __aplicarMeta() { conMetaVG = true; },
     __setSession(bId) { session = bId ? makeSession(bId) : null; },
     __emitir(table, eventType, payload) {
       manejadores.filter(m => m.filtro.table === table && (m.filtro.event === '*' || m.filtro.event === eventType)).forEach(m => m.cb({ eventType, ...payload }));
