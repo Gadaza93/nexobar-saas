@@ -2236,6 +2236,15 @@ async function pullAllFromSupabase(businessId) {
             p.date = diaLocal;
             if (typeof marcarHistorialModificado === "function") marcarHistorialModificado("payments", p);
           });
+          // El historial baja sin número de factura: se numera ya, o esta caja cobraría desde FAC-00001 hasta recargar
+          if (typeof numerarFacturas === "function" && state.payments.some(p => !p.invoiceNo)) {
+            let totalNube = 0;
+            if (!state.payments.some(p => p.invoiceNo)) {
+              const { count, error } = await sb.from("ventas").select("id", { count: "exact", head: true }).eq("business_id", bId);
+              if (!error) totalNube = Number(count) || 0;
+            }
+            numerarFacturas(state, { totalNube });
+          }
         }
       }
     } catch (e) {

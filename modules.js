@@ -103,12 +103,44 @@ function ensureExtras(s) {
     if (!supplier) { supplier = { id: uid('sup'), name: purchase.supplier, nit: '', phone: '', notes: '' }; s.suppliers.push(supplier); }
     purchase.supplierId = supplier.id;
   });
-  const numberOf = p => parseInt(String(p.invoiceNo || '').replace(/\D/g, ''), 10);
-  let counter = Math.max(s.invoiceCounter, ...(s.payments || []).map(p => numberOf(p)).filter(Number.isFinite), 0);
-  [...(s.payments || [])].filter(p => !p.invoiceNo).sort((a, b) => paymentTimestamp(a) - paymentTimestamp(b)).forEach(p => { counter++; p.invoiceNo = `FAC-${String(counter).padStart(5, '0')}`; });
-  s.invoiceCounter = counter;
+  numerarFacturas(s);
 }
 globalThis.ensureExtras = ensureExtras;
+/* Da número a las ventas que no lo tienen y deja el consecutivo en el último usado. Se llama al cargar y después de
+   cada descarga (sync.js): una caja recién vinculada recibe el historial sin números y facturaba desde FAC-00001.
+   Las anteriores a la primera factura numerada se cuentan hacia atrás desde ella (ponerlas después haría saltar el
+   consecutivo). totalNube: ventas del negocio en la nube, por si esta caja solo bajó los últimos meses.
+   Prueba: scratch/test-numeracion-caja-nueva.js */
+function numerarFacturas(s, { totalNube = 0 } = {}) {
+  const numberOf = p => parseInt(String(p.invoiceNo || '').replace(/\D/g, ''), 10);
+  const pagos = s.payments || [], porFecha = (a, b) => paymentTimestamp(a) - paymentTimestamp(b);
+  const poner = (p, n) => {
+    p.invoiceNo = `FAC-${String(n).padStart(5, '0')}`;
+    if (typeof marcarHistorialModificado === 'function') marcarHistorialModificado('payments', p);
+  };
+  let sinNumero = pagos.filter(p => !p.invoiceNo).sort(porFecha);
+  const conNumero = pagos.filter(p => p.invoiceNo && Number.isFinite(numberOf(p))).sort(porFecha);
+  let counter = conNumero.reduce((max, p) => Math.max(max, numberOf(p)), Number(s.invoiceCounter) || 0);
+  if (!conNumero.length) counter = Math.max(counter, totalNube - sinNumero.length);
+  else if (sinNumero.length) {
+    // Ancla: la primera factura numerada delante de la cual caben todas las anteriores sin número. Salta las que
+    // hubiera numerado desde 1 una caja con una versión sin este arreglo
+    let k = 0, mayor = 0;
+    for (const p of conNumero) {
+      while (k < sinNumero.length && paymentTimestamp(sinNumero[k]) < paymentTimestamp(p)) k++;
+      const n = numberOf(p);
+      if (k && n - k > mayor) {
+        sinNumero.splice(0, k).forEach((q, i) => poner(q, n - k + i));
+        break;
+      }
+      mayor = Math.max(mayor, n);
+    }
+  }
+  sinNumero.forEach(p => poner(p, ++counter));
+  if (!conNumero.length) counter = Math.max(counter, totalNube);
+  s.invoiceCounter = counter;
+}
+globalThis.numerarFacturas = numerarFacturas;
 function nextInvoiceNo() { state.invoiceCounter = Number(state.invoiceCounter || 0) + 1; return `FAC-${String(state.invoiceCounter).padStart(5, '0')}`; }
 function afterStateReplaced() { if (!me()) showLogin(); }
 
@@ -355,7 +387,7 @@ function adjustSoldStock(item, soldDelta) {
     }
   });
 }
-function draftTotal() { return (invoiceDraft?.items || []).reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0); }
+function invoiceDraftTotal() { return (invoiceDraft?.items || []).reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0); }
 function openInvoiceEdit(id) {
   if (!can('invoiceEdit')) return deny();
   const payment = state.payments.find(p => p.id === id); if (!payment) return;
@@ -400,12 +432,12 @@ function renderInvoiceTenders() {
 }
 function renderInvoiceTendersStatus() {
   const el = document.querySelector('#invoiceTendersStatus'); if (!el || !invoiceDraft || invoiceDraft.tenders.length < 2) return;
-  const sum = invoiceDraft.tenders.reduce((s, t) => s + (Number(t.amount) || 0), 0), total = draftTotal(), diff = total - sum;
+  const sum = invoiceDraft.tenders.reduce((s, t) => s + (Number(t.amount) || 0), 0), total = invoiceDraftTotal(), diff = total - sum;
   el.textContent = diff === 0 ? `El desglose cuadra con el total (${money.format(total)}).` : `El desglose suma ${money.format(sum)}: ${diff > 0 ? 'faltan' : 'sobran'} ${money.format(Math.abs(diff))} para el total de ${money.format(total)}.`;
   el.className = diff === 0 ? 'muted' : 'warn-text';
 }
 function renderInvoiceDraft() {
-  if (!invoiceDraft) return; const original = state.payments.find(p => p.id === invoiceDraft.id), total = draftTotal(), diff = total - (original?.amount || 0);
+  if (!invoiceDraft) return; const original = state.payments.find(p => p.id === invoiceDraft.id), total = invoiceDraftTotal(), diff = total - (original?.amount || 0);
   document.querySelector('#invoiceLines').innerHTML = invoiceDraft.items.map((item, index) => `<div class="invoice-line"><strong>${escapeHtml(item.name)}</strong><input type="number" min="0" step="1" value="${item.qty}" data-inv-line="${index}" data-inv-field="qty" aria-label="Cantidad" /><input type="text" inputmode="numeric" autocomplete="off" data-money value="${formatMoneyInput(item.price)}" data-inv-line="${index}" data-inv-field="price" aria-label="Precio unitario" /><b>${money.format((Number(item.price) || 0) * (Number(item.qty) || 0))}</b><button class="remove-line" data-remove-inv-line="${index}" aria-label="Quitar producto">×</button></div>`).join('');
   document.querySelector('#invoiceNewTotal').textContent = money.format(total);
   document.querySelector('#invoiceDiff').textContent = diff === 0 ? 'El total no cambia.' : `Total original ${money.format(original?.amount || 0)} · diferencia ${diff > 0 ? '+' : '−'}${money.format(Math.abs(diff))}`;
@@ -1446,7 +1478,7 @@ function handleModuleInput(event) {
   if (t.dataset.invLine !== undefined && invoiceDraft) {
     const item = invoiceDraft.items[Number(t.dataset.invLine)]; if (!item) return; item[t.dataset.invField] = t.dataset.invField === 'price' ? moneyInputValue(t.value) : (t.value === '' ? 0 : Number(t.value));
     const row = t.closest('.invoice-line'); if (row) row.querySelector('b').textContent = money.format((Number(item.price) || 0) * (Number(item.qty) || 0));
-    const original = state.payments.find(p => p.id === invoiceDraft.id), total = draftTotal(), diff = total - (original?.amount || 0);
+    const original = state.payments.find(p => p.id === invoiceDraft.id), total = invoiceDraftTotal(), diff = total - (original?.amount || 0);
     renderInvoiceTendersStatus();
     document.querySelector('#invoiceNewTotal').textContent = money.format(total); document.querySelector('#invoiceDiff').textContent = diff === 0 ? 'El total no cambia.' : `Total original ${money.format(original?.amount || 0)} · diferencia ${diff > 0 ? '+' : '−'}${money.format(Math.abs(diff))}`;
   }
