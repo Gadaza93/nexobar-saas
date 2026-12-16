@@ -767,7 +767,22 @@ function renderInventory() {
   }).join('');
 }
 function renderPurchases() { const purchases = state.purchases.filter(p => p.date === today()); const expenses = state.expenses.filter(e => e.date === today()); document.querySelector('#purchasesTotal').textContent = money.format(purchases.reduce((sum,p)=>sum+p.total,0)); document.querySelector('#purchaseInvoiceCount').textContent = purchases.length; document.querySelector('#expensesTotal').textContent = money.format(expenses.reduce((sum,e)=>sum+e.amount,0)); document.querySelector('#purchasesList').innerHTML = state.purchases.slice(-6).reverse().map(p => `<div class="activity-item"><div><strong>${escapeHtml(p.supplier)}</strong><span>Factura ${escapeHtml(p.invoice)} · ${p.lines.length} ${p.lines.length === 1 ? 'producto' : 'productos'}</span></div><div><b>${money.format(p.total)}</b><small>${formatDate(p.date)}</small></div></div>`).join('') || '<p class="muted">Aún no has ingresado facturas de compra.</p>'; document.querySelector('#expensesList').innerHTML = state.expenses.slice(-6).reverse().map(e => `<div class="activity-item"><div><strong>${escapeHtml(e.category)}</strong><span>${escapeHtml(e.description)} · ${escapeHtml(e.method)}</span></div><div><b>${money.format(e.amount)}</b><small>${formatDate(e.date)}</small></div></div>`).join('') || '<p class="muted">Aún no hay pagos de servicios u otros gastos.</p>'; }
-function renderHistory() { const movements=[...state.payments.map((payment,index)=>({time:paymentTimestamp(payment),type:'Factura',title:`${invoiceReference(payment,index)} · ${payment.customer || 'Venta mostrador'}`,detail:`${payment.method} · ${money.format(payment.amount)}`,amount:payment.amount,items:invoiceItemsMarkup(payment)})),...state.purchases.map(purchase=>({time:purchase.createdAt || new Date(`${purchase.date}T12:00:00`).getTime(),type:'Compra',title:`Factura de compra ${purchase.invoice}`,detail:`${purchase.supplier} · ${purchase.method || 'Sin medio de pago'} · ${purchase.lines.length} productos`,amount:purchase.total,items:`<div class="invoice-items">${purchase.lines.map(line=>`<div class="invoice-item"><span>${line.qty} × ${escapeHtml(line.productName || line.supplyName || 'Producto')}</span><b>${money.format(line.total)}</b></div>`).join('')}</div>`})),...state.expenses.map(expense=>({time:expense.createdAt || new Date(`${expense.date}T12:00:00`).getTime(),type:'Gasto',title:expense.category,detail:`${expense.description} · ${expense.method}`,amount:expense.amount})),...state.closedShifts.map(shift=>({time:shift.closedAt,type:'Cierre',title:'Cierre de turno',detail:`Ventas ${money.format(shift.totalSales || 0)} · Efectivo esperado ${money.format(shift.expected || 0)}`,amount:shift.counted}))].sort((a,b)=>b.time-a.time);const totalMovements=movements.length;movements.splice(20);document.querySelector('#historyList').innerHTML=movements.length?movements.map(movement=>`<article class="history-card"><span class="history-tag">${movement.type}</span><div class="history-head"><div><strong>${escapeHtml(movement.title)}</strong><span>${new Date(movement.time).toLocaleString('es-CO')} · ${escapeHtml(movement.detail)}</span></div><b>${money.format(movement.amount || 0)}</b></div>${movement.items || ''}</article>`).join('')+(totalMovements>20?`<p class="muted history-more">Mostrando los últimos 20 de ${totalMovements} movimientos.</p>`:''):'<p class="muted">El historial se llenará con facturas, compras, gastos y cierres.</p>'; }
+function closingCardMarkup(shift) {
+  const diff = Number(shift.difference || 0);
+  const estado = diff === 0 ? 'Caja cuadrada' : `${diff > 0 ? 'Sobrante' : 'Faltante'} ${money.format(Math.abs(diff))}`;
+  const quien = shift.closedBy ? ` · ${escapeHtml(shift.closedBy)}` : '';
+  return `<article class="history-card"><span class="history-tag">${escapeHtml(estado)}</span><div class="history-head"><div><strong>${new Date(shift.closedAt).toLocaleString('es-CO')}${quien}</strong><span>Base ${money.format(shift.openingCash || 0)} · Efectivo esperado ${money.format(shift.expected || 0)} · Contado ${money.format(shift.counted || 0)}</span></div><b>${money.format(shift.totalSales || 0)}</b></div></article>`;
+}
+function renderClosings() {
+  const list = document.querySelector('#closingsList'); if (!list) return;
+  const shifts = [...state.closedShifts].sort((a, b) => (b.closedAt || 0) - (a.closedAt || 0));
+  const abierto = list.querySelector?.('details')?.open ? ' open' : '';
+  const resto = shifts.slice(5);
+  list.innerHTML = shifts.length
+    ? shifts.slice(0, 5).map(closingCardMarkup).join('') + (resto.length ? `<details class="closings-more"${abierto}><summary>Ver ${resto.length} ${resto.length === 1 ? 'cierre anterior' : 'cierres anteriores'}</summary><div class="history-list">${resto.map(closingCardMarkup).join('')}</div></details>` : '')
+    : '<p class="muted">Aún no hay cierres de caja.</p>';
+}
+function renderHistory() { renderClosings(); const movements=[...state.payments.map((payment,index)=>({time:paymentTimestamp(payment),type:'Factura',title:`${invoiceReference(payment,index)} · ${payment.customer || 'Venta mostrador'}`,detail:`${payment.method} · ${money.format(payment.amount)}`,amount:payment.amount,items:invoiceItemsMarkup(payment)})),...state.purchases.map(purchase=>({time:purchase.createdAt || new Date(`${purchase.date}T12:00:00`).getTime(),type:'Compra',title:`Factura de compra ${purchase.invoice}`,detail:`${purchase.supplier} · ${purchase.method || 'Sin medio de pago'} · ${purchase.lines.length} productos`,amount:purchase.total,items:`<div class="invoice-items">${purchase.lines.map(line=>`<div class="invoice-item"><span>${line.qty} × ${escapeHtml(line.productName || line.supplyName || 'Producto')}</span><b>${money.format(line.total)}</b></div>`).join('')}</div>`})),...state.expenses.map(expense=>({time:expense.createdAt || new Date(`${expense.date}T12:00:00`).getTime(),type:'Gasto',title:expense.category,detail:`${expense.description} · ${expense.method}`,amount:expense.amount})),...state.closedShifts.map(shift=>({time:shift.closedAt,type:'Cierre',title:'Cierre de turno',detail:`Ventas ${money.format(shift.totalSales || 0)} · Efectivo esperado ${money.format(shift.expected || 0)}`,amount:shift.counted}))].sort((a,b)=>b.time-a.time);const totalMovements=movements.length;movements.splice(20);document.querySelector('#historyList').innerHTML=movements.length?movements.map(movement=>`<article class="history-card"><span class="history-tag">${movement.type}</span><div class="history-head"><div><strong>${escapeHtml(movement.title)}</strong><span>${new Date(movement.time).toLocaleString('es-CO')} · ${escapeHtml(movement.detail)}</span></div><b>${money.format(movement.amount || 0)}</b></div>${movement.items || ''}</article>`).join('')+(totalMovements>20?`<p class="muted history-more">Mostrando los últimos 20 de ${totalMovements} movimientos.</p>`:''):'<p class="muted">El historial se llenará con facturas, compras, gastos y cierres.</p>'; }
 
 // Obtiene la lista unificada y limpia de productos para el POS (state.products + state.inventory)
 function getPOSProducts() {
@@ -2161,14 +2176,14 @@ function buildCloseWhatsappUrl(closedShift) {
 }
 
 function sendCloseWhatsapp(closedShift = null) {
-  const shift = closedShift || lastClosedShift || state.closedShifts.slice(-1)[0];
+  const shift = closedShift || lastClosedShift || state.closedShifts.filter(s => !s.remote).slice(-1)[0];
   if (!shift) return showToast('No hay turno cerrado para enviar.');
   const url = buildCloseWhatsappUrl(shift);
   window.open(url, '_blank');
 }
 
 function printShiftZ(closedShift = null) {
-  const shift = closedShift || lastClosedShift || state.closedShifts.slice(-1)[0];
+  const shift = closedShift || lastClosedShift || state.closedShifts.filter(s => !s.remote).slice(-1)[0];
   if (!shift) return showToast('No hay cierre disponible.');
   const shiftPayments = state.payments.filter(p => p.shiftId === shift.id);
   const totalSales = shift.totalSales != null ? shift.totalSales : shiftPayments.reduce((s, p) => s + p.amount, 0);

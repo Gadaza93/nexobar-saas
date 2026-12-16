@@ -1574,6 +1574,85 @@ function retirarPedidoEnVivo(id) {
   refrescarPedidos();
 }
 
+/* ---------- Historial de cierres de caja entre equipos (turnos_caja) ----------
+   syncCashShift ya sube cada cierre; aquí se bajan los de otras cajas (remote: true) y se reintentan los propios que no
+   llegaron. Un cierre viejo solo se sube sin ninguna caja abierta: su aviso en vivo se la cerraría a las demás.
+   Prueba: scratch/test-cierres-entre-cajas.js */
+let cierresEnCurso = null, cierresTimer = null;
+
+function syncCierres() {
+  if (!cierresEnCurso) cierresEnCurso = sincronizarCierres().finally(() => { cierresEnCurso = null; });
+  return cierresEnCurso;
+}
+
+function scheduleCierres() {
+  if (cierresTimer) return;
+  cierresTimer = setTimeout(() => { cierresTimer = null; syncCierres(); }, 2500);
+  if (cierresTimer && cierresTimer.unref) cierresTimer.unref();
+}
+
+function filaACierre(row) {
+  const n = v => Number(v || 0);
+  const closedAt = Date.parse(row.fecha_cierre), quien = (state.users || []).find(u => u.id === row.usuario_id);
+  const d = new Date(closedAt), dos = x => String(x).padStart(2, "0");
+  const counted = n(row.monto_cierre), difference = n(row.diferencia), expected = counted - difference;
+  return {
+    id: String(row.id), remote: true,
+    date: d.getFullYear() + "-" + dos(d.getMonth() + 1) + "-" + dos(d.getDate()),
+    openedAt: Date.parse(row.fecha_apertura) || closedAt, closedAt,
+    openingCash: n(row.monto_apertura), cashSales: n(row.total_efectivo),
+    otherSales: n(row.total_ventas) - n(row.total_efectivo), totalSales: n(row.total_ventas),
+    cashExpenses: n(row.monto_apertura) + n(row.total_efectivo) - expected,
+    expected, counted, difference, closedBy: quien ? quien.name : ""
+  };
+}
+
+async function sincronizarCierres() {
+  if (isDemoMode() || typeof state === "undefined" || !state) return { ok: true };
+  const sb = getClient();
+  if (!sb || !isTerminalLinked()) return { ok: true };
+  try {
+    if (!(await hasAuthSession())) return { ok: true };
+    const bId = getBusinessId();
+    const { rows, complete, error } = await fetchAllRows(sb, "turnos_caja", bId);
+    if (!complete) return { ok: false, error: error?.message };
+    if (!Array.isArray(state.closedShifts)) state.closedShifts = [];
+    const claves = s => [String(s.id), String(toValidUuid(s.id))];
+    const locales = new Set(state.closedShifts.flatMap(claves));
+    let nuevos = 0;
+    for (const row of rows) {
+      if (row.estado !== "cerrado" || row.monto_cierre == null || !row.fecha_cierre || locales.has(String(row.id))) continue;
+      state.closedShifts.push(filaACierre(row));
+      nuevos++;
+    }
+    const cajaAbierta = state.cashShift?.status === "open" || rows.some(r => r.estado === "abierto");
+    if (!cajaAbierta) {
+      const enNube = new Set(rows.map(r => String(r.id)));
+      const faltan = state.closedShifts.filter(s => !s.remote && s.id && s.closedAt && !claves(s).some(k => enNube.has(k)));
+      if (faltan.length) {
+        const registros = faltan.map(s => ({
+          id: toValidUuid(s.id), business_id: String(bId), usuario_id: null,
+          monto_apertura: Number(s.openingCash || 0), monto_cierre: Number(s.counted || 0),
+          total_efectivo: Number(s.cashSales || 0), total_ventas: Number(s.totalSales || 0), diferencia: Number(s.difference || 0),
+          estado: "cerrado", fecha_apertura: toIsoDate(s.openedAt || s.closedAt), fecha_cierre: toIsoDate(s.closedAt),
+          created_at: toIsoDate(s.openedAt || s.closedAt)
+        }));
+        const { error: upErr } = await sb.from("turnos_caja").upsert(registros, { onConflict: "id", ignoreDuplicates: true });
+        if (upErr) return { ok: false, error: upErr.message };
+      }
+    }
+    if (nuevos) {
+      state.closedShifts.sort((a, b) => (a.closedAt || 0) - (b.closedAt || 0));
+      if (typeof scheduleSave === "function") scheduleSave();
+      if (typeof renderAll === "function") loginAbierto() || renderAll();
+    }
+    return { ok: true, nuevos };
+  } catch (err) {
+    console.warn("[NexoSync] ⚠️ Cierres de caja:", err.message);
+    return { ok: false, error: err.message };
+  }
+}
+
 // Sincronización del estado de apertura / cierre de caja con Supabase (negocios, turnos_caja)
 async function syncCashShift(shift, closedData = null) {
   const currentShift = shift || ((typeof state !== "undefined" && state?.cashShift) ? state.cashShift : { status: "closed" });
@@ -1926,6 +2005,7 @@ async function syncAll(options = {}) {
   // --- 2. PRODUCTOS ---
   results.productos = await syncProductos(options);
   scheduleFotos();
+  scheduleCierres();
 
   // --- 3. VENTAS (syncSales / pushSales) ---
   results.ventas = await syncSales(options);
@@ -2293,6 +2373,7 @@ async function pullAllFromSupabase(businessId) {
           });
           results.productos = prodData.length;
           scheduleFotos();
+          scheduleCierres();
         }
       }
     } catch (e) {
@@ -2776,6 +2857,7 @@ function setupRealtime() {
         if (String(payload?.old?.id || "") === String(bId)) verificarNegocioEliminado(sb, bId).catch(() => {});
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "turnos_caja", filter: `business_id=eq.${bId}` }, payload => {
+        scheduleCierres();
         if (typeof state !== "undefined" && state) {
           if (payload?.eventType === "DELETE" || (!payload?.new && payload?.old)) {
             state.cashShift = { status: "closed", lastClosedAt: Date.now() };
@@ -3035,6 +3117,7 @@ rootScope.NexoSync = {
   syncCashShift,
   syncAdminPin,
   syncFotos,
+  syncCierres,
   applyAdminPinLocally,
   syncProductos,
   pullAllFromSupabase,
