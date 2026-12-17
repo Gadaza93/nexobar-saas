@@ -1339,6 +1339,10 @@ function openPayment(customCheckout = null) {
   activePaymentMethod = state.paymentMethod || 'Efectivo';
   if (!PAYMENT_METHODS.includes(activePaymentMethod)) activePaymentMethod = 'Efectivo';
 
+  // «Efectivo recibido» siempre abre vacío: no arrastra lo digitado en el cobro anterior
+  const cashReceivedInput = document.querySelector('#tenderCashReceived');
+  if (cashReceivedInput) cashReceivedInput.value = '';
+
   const dialog = document.querySelector('#paymentDialog');
   if (dialog) dialog.showModal();
 
