@@ -896,8 +896,8 @@ function openOrder(tableId = null) {
   }
   startOrderDraft(order, getOrder(order.id) ? newOrderFor(table) : order);
 
-  // Garantizar pestaña 'Todos' y buscador limpio por defecto al abrir
-  state.activeCategory = 'Todos';
+  // Abrir en «Más vendidos» (acceso rápido) si ya hay ventas, si no en 'Todos', con el buscador limpio
+  state.activeCategory = categoriaInicialPedido();
   state.search = '';
   const searchInput = document.querySelector('#productSearch');
   if (searchInput) searchInput.value = '';
@@ -926,8 +926,8 @@ function openCustomOrder(orderId, newOrder = null) {
   if (!order) return;
   startOrderDraft(order, newOrder || newOrderFor({ id: order.tableId, name: order.tableName }, { isCustom: order.isCustom, customer: order.customer }));
 
-  // Garantizar pestaña 'Todos' y buscador limpio por defecto al abrir
-  state.activeCategory = 'Todos';
+  // Abrir en «Más vendidos» (acceso rápido) si ya hay ventas, si no en 'Todos', con el buscador limpio
+  state.activeCategory = categoriaInicialPedido();
   state.search = '';
   const searchInput = document.querySelector('#productSearch');
   if (searchInput) searchInput.value = '';
@@ -1077,6 +1077,33 @@ function renderOrderDialog() {
   renderOrderCatalog();
   renderOrderTicket();
 }
+// «Más vendidos»: acceso rápido en el pedido a los productos que más unidades vendieron en los últimos 30 días
+// (90 si hay pocas ventas), para no buscarlos por categoría o por nombre. Se recalcula solo cuando cambian las ventas.
+const MAS_VENDIDOS = '⭐ Más vendidos';
+const MAS_VENDIDOS_CUANTOS = 12;
+let masVendidosCache = { clave: '', ids: [] };
+function masVendidosIds() {
+  const pagos = Array.isArray(state.payments) ? state.payments : [];
+  const clave = `${pagos.length}|${pagos[pagos.length - 1]?.id || ''}|${today()}`;
+  if (masVendidosCache.clave === clave) return masVendidosCache.ids;
+  const contar = dias => {
+    const desde = localISO(new Date(Date.now() - dias * 86400000)), unidades = new Map();
+    pagos.forEach(p => {
+      if (!p || (p.date || '') < desde) return;
+      (p.items || []).forEach(it => { if (it?.productId) unidades.set(it.productId, (unidades.get(it.productId) || 0) + (Number(it.qty) || 0)); });
+    });
+    return unidades;
+  };
+  let unidades = contar(30);
+  if (unidades.size < 6) unidades = contar(90);
+  const existentes = new Set((state.products || []).map(p => p.id));
+  const ids = [...unidades.entries()].filter(([id, n]) => n > 0 && existentes.has(id)).sort((a, b) => b[1] - a[1]).slice(0, MAS_VENDIDOS_CUANTOS).map(([id]) => id);
+  masVendidosCache = { clave, ids };
+  return ids;
+}
+// Pestaña con la que abre un pedido: «Más vendidos» si ya hay ventas, si no «Todos»
+function categoriaInicialPedido() { return masVendidosIds().length ? MAS_VENDIDOS : 'Todos'; }
+globalThis.masVendidosIds = masVendidosIds;
 function renderOrderCatalog() {
   const catTabsEl = document.querySelector('#categoryTabs');
   const prodGridEl = document.querySelector('#productGrid');
@@ -1096,7 +1123,8 @@ function renderOrderCatalog() {
       if (clean && !uniqueCats.includes(clean)) uniqueCats.push(clean);
     });
   }
-  const categories = ['Todos', ...uniqueCats];
+  const topIds = masVendidosIds();
+  const categories = [...(topIds.length ? [MAS_VENDIDOS] : []), 'Todos', ...uniqueCats];
 
   // Si la categoría activa actual no es válida o quedó desactualizada, volver a 'Todos'
   if (!state.activeCategory || !categories.includes(state.activeCategory)) {
@@ -1116,10 +1144,15 @@ function renderOrderCatalog() {
     searchInput.value = state.search || '';
   }
 
+  // En «Más vendidos» se muestran en orden de ventas; si se escribe en el buscador, se busca en todo el catálogo
+  const enMasVendidos = state.activeCategory === MAS_VENDIDOS;
+  const topOrden = new Map(topIds.map((id, i) => [id, i]));
   const products = allProducts.filter(p => {
     if (!p) return false;
     const pCat = String(p.category || 'General').trim();
-    if (state.activeCategory !== 'Todos' && pCat.toLowerCase() !== state.activeCategory.toLowerCase()) {
+    if (enMasVendidos) {
+      if (!search && !topOrden.has(p.id)) return false;
+    } else if (state.activeCategory !== 'Todos' && pCat.toLowerCase() !== state.activeCategory.toLowerCase()) {
       return false;
     }
     if (search) {
@@ -1132,6 +1165,7 @@ function renderOrderCatalog() {
     }
     return true;
   });
+  if (enMasVendidos && !search) products.sort((a, b) => topOrden.get(a.id) - topOrden.get(b.id));
 
   // 4. Renderizar tarjetas de productos con nombre, precio, categoría y stock
   if (products.length > 0) {
