@@ -545,7 +545,39 @@ function equalSplitCheckout(order, partList, people) {
   const splitAmounts = Object.fromEntries(parts.map(i => [i, plan.amounts[i]]));
   return { orderId: order.id, type: 'equal_fraction', items, total: amount, customerName: `${order.tableName} · ${label}`, splitParts: parts, splitAmounts, totalFractions: plan.parts, baseTotal: plan.base, settles, tableId: order.tableId };
 }
-function paymentsToday() { return state.payments.filter(p => p.date === today()); }
+// «Hoy» es la jornada del bar: va de abrir caja a cerrar caja (decisión de la usuaria, 17-12-2026), no de medianoche
+// a medianoche, para que una noche no quede partida en dos días. Con caja abierta es el turno abierto; con caja
+// cerrada, el último turno cerrado; sin turnos (bar nuevo), el día calendario. El turno es el mismo en todos los equipos.
+function jornadaActual() {
+  const turno = state.cashShift;
+  const fecha = ms => localISO(new Date(ms));
+  if (turno?.status === 'open' && turno.id) {
+    return { id: turno.id, abierta: true, desde: turno.date || fecha(turno.openedAt || Date.now()), hasta: today(), abiertaEn: turno.openedAt || null };
+  }
+  const cerrados = (state.closedShifts || []).filter(t => t?.id);
+  if (!cerrados.length) return null;
+  const ultimo = cerrados.reduce((a, b) => ((b.closedAt || 0) > (a.closedAt || 0) ? b : a));
+  const desde = ultimo.openedAt ? fecha(ultimo.openedAt) : (ultimo.date || today());
+  return { id: ultimo.id, abierta: false, desde, hasta: ultimo.closedAt ? fecha(ultimo.closedAt) : (ultimo.date || desde), abiertaEn: ultimo.openedAt || null, cerradaEn: ultimo.closedAt || null };
+}
+// Turno anterior a la jornada (para comparar «hoy» contra el turno previo)
+function jornadaAnterior(jornada = jornadaActual()) {
+  if (!jornada) return null;
+  const antes = (state.closedShifts || []).filter(t => t?.id && t.id !== jornada.id && (t.closedAt || 0) <= (jornada.abiertaEn || Infinity));
+  if (!antes.length) return null;
+  const t = antes.reduce((a, b) => ((b.closedAt || 0) > (a.closedAt || 0) ? b : a));
+  return { id: t.id, desde: t.openedAt ? localISO(new Date(t.openedAt)) : (t.date || ''), hasta: t.closedAt ? localISO(new Date(t.closedAt)) : (t.date || '') };
+}
+// ¿Este registro (venta, gasto o compra) es de la jornada? Por turno; sin turno (p. ej. gasto con fecha anterior), por fecha
+function deJornada(registro, jornada = jornadaActual()) {
+  if (!jornada) return registro.date === today();
+  if (registro.shiftId) return registro.shiftId === jornada.id;
+  return registro.date >= jornada.desde && registro.date <= jornada.hasta && !registro.fueraDeTurno;
+}
+function paymentsToday() { const j = jornadaActual(); return state.payments.filter(p => deJornada(p, j)); }
+globalThis.jornadaActual = jornadaActual;
+globalThis.jornadaAnterior = jornadaAnterior;
+globalThis.deJornada = deJornada;
 function cleanupOrphanOrders() {
   if (!state || !Array.isArray(state.orders)) return;
   const validTableIds = new Set((state.tables || []).map(t => t.id));
@@ -723,7 +755,8 @@ function renderStats() {
   const activeTableOrders = active.filter(order => !order.isCustom && order.tableId !== 'walkin' && tableIds.has(order.tableId));
 
   document.querySelector('#salesToday').textContent = money.format(sold);
-  document.querySelector('#salesCount').textContent = `${payments.length} ${payments.length === 1 ? 'cuenta cerrada' : 'cuentas cerradas'}`;
+  const jornada = jornadaActual();
+  document.querySelector('#salesCount').textContent = `${payments.length} ${payments.length === 1 ? 'cuenta cerrada' : 'cuentas cerradas'}${jornada ? (jornada.abierta ? ' · turno abierto' : ' · último turno') : ''}`;
   document.querySelector('#activeTables').textContent = activeTableOrders.length;
   document.querySelector('#activeItems').textContent = `${active.reduce((s,o)=>s+o.items.reduce((n,i)=>n+(Number(i.qty)||0),0),0)} bebidas y snacks`;
   document.querySelector('#openOrdersCount').textContent = active.length;
@@ -2984,16 +3017,18 @@ document.querySelector('#cashCounter').addEventListener('focusin',e=>{if(e.targe
 
 /* Reportes por período */
 function parseISO(s) { const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); }
-function reportBounds() { const end=today(); if(reportRange==='date'&&reportDate)return {from:reportDate,to:reportDate}; if(reportRange==='today'||reportRange==='date')return {from:end,to:end}; const start=parseISO(end); start.setDate(start.getDate()-(Number(reportRange)-1)); return {from:localISO(start),to:end}; }
-function reportPayments() { const {from,to}=reportBounds(); return state.payments.filter(p=>p.date>=from&&p.date<=to); }
+// «Hoy» en Reportes = la jornada (de abrir a cerrar caja, ver jornadaActual): sus fechas para gastos, compras y stock
+function reportBounds() { const end=today(); if(reportRange==='date'&&reportDate)return {from:reportDate,to:reportDate}; if(reportRange==='today'){const j=jornadaActual();return j?{from:j.desde,to:j.hasta}:{from:end,to:end};} if(reportRange==='date')return {from:end,to:end}; const start=parseISO(end); start.setDate(start.getDate()-(Number(reportRange)-1)); return {from:localISO(start),to:end}; }
+function reportPayments() { if(reportRange==='today')return paymentsToday(); const {from,to}=reportBounds(); return state.payments.filter(p=>p.date>=from&&p.date<=to); }
 function shortDate(s,withYear=false) { return parseISO(s).toLocaleDateString('es-CO',{day:'numeric',month:'short',...(withYear?{year:'numeric'}:{})}).replace('.',''); }
 function renderReportPeriod() {
-  const {from,to}=reportBounds(), single=from===to;
+  const {from,to}=reportBounds(), single=from===to||reportRange==='today'; // la jornada puede abarcar dos fechas, pero es un solo turno
   document.querySelectorAll('[data-report-range]').forEach(b=>b.classList.toggle('active',b.dataset.reportRange===reportRange));
   document.querySelector('#reportDate').classList.toggle('active',reportRange==='date');
-  const heading=reportRange==='today'?'Resumen de hoy':reportRange==='date'?`Resumen del ${shortDate(from,true)}`:`Resumen · últimos ${reportRange} días`;
+  const jornada=reportRange==='today'?jornadaActual():null;
+  const heading=reportRange==='today'?(jornada?(jornada.abierta?'Resumen de hoy · turno abierto':'Resumen de hoy · último turno'):'Resumen de hoy'):reportRange==='date'?`Resumen del ${shortDate(from,true)}`:`Resumen · últimos ${reportRange} días`;
   document.querySelector('#reportHeading').textContent=heading;
-  document.querySelector('#reportSubheading').textContent=single?'Datos generados desde este dispositivo.':`Del ${shortDate(from)} al ${shortDate(to,true)} · datos generados desde este dispositivo.`;
+  document.querySelector('#reportSubheading').textContent=jornada?.abiertaEn?`Desde que se abrió la caja (${new Date(jornada.abiertaEn).toLocaleString('es-CO',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})})${jornada.cerradaEn?` hasta el cierre (${new Date(jornada.cerradaEn).toLocaleString('es-CO',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})})`:''}.`:single?'Datos generados desde este dispositivo.':`Del ${shortDate(from)} al ${shortDate(to,true)} · datos generados desde este dispositivo.`;
   document.querySelector('#opsTitle').textContent=reportRange==='today'?'Compras y gastos de hoy':single?'Compras y gastos del día':'Compras y gastos del período';
   const card=document.querySelector('#dailyChartCard'); card.hidden=single; if(single)return;
   const totals={}; for(let d=parseISO(from);localISO(d)<=to;d.setDate(d.getDate()+1))totals[localISO(d)]=0;

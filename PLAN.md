@@ -86,7 +86,7 @@ Hoja de ruta y estado real del proyecto. **Al empezar cada sesión de trabajo: l
 - [x] Arreglo del total en «Corregir factura» (mostraba $0 por dos funciones `draftTotal`), publicado el 16-12-2026 (`9905df0`, caché v57).
 - [x] Numeración en una caja recién vinculada (facturaba desde FAC-00001 hasta recargar): se numera al terminar la descarga (`numerarFacturas`). Publicado el 16-12-2026 (`9905df0`), prueba `scratch/test-numeracion-caja-nueva.js`.
 - [ ] Comprobar en el bar con dos equipos reales. Las cajas con el instalador de Windows no reciben esto hasta el instalador 1.2.1.
-- [ ] **Decidir el corte del día.** «Ventas hoy» y el reporte «Hoy» cortan a medianoche (`paymentsToday`, `app.js`): una noche de bar queda partida en dos días.
+- [x] **Corte del día = cierre de caja** (decisión de la usuaria, 17-12-2026; caché v70): «Ventas hoy», Reportes › Hoy y Utilidad neta › Hoy van de abrir caja a cerrar caja (`jornadaActual`, `deJornada` en `app.js`), no de medianoche a medianoche. Con caja cerrada muestran el último turno; sin turnos, el día calendario. Reportes compara con el turno anterior. Prueba `scratch/test-jornada-caja.js`.
 
 ### P1 — Antes de instalar en otro PC o vender
 - [ ] **Agregar `brand-mark.svg`, `icon-192.png` e `icon-512.png` a `build.files` en `package.json`.** `index.html` usa `brand-mark.svg` (logo del panel, del login y de la pantalla de carga) desde el 05-11, pero no entra al instalador: en Windows el logo saldría roto.

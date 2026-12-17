@@ -846,8 +846,11 @@ function paymentMetrics(payments) {
   return { total, count, avg: count ? total / count : 0, cost, profit, margin: total ? profit / total * 100 : 0 };
 }
 function reportDataset() {
-  const { from, to } = reportBounds(), prev = previousBounds(), payments = reportPayments(), prevPayments = paymentsBetween(prev.from, prev.to);
-  const data = { from, to, prev, payments, cur: paymentMetrics(payments), old: paymentMetrics(prevPayments), byMethod: {}, byProduct: {}, byCategory: {}, byWaiter: {}, hours: Array(24).fill(0), hourCount: Array(24).fill(0), weekdays: Array(7).fill(0), weekdayDays: Array(7).fill(0) };
+  // «Hoy» es la jornada (de abrir a cerrar caja): se compara con el turno anterior y gastos/compras van por turno
+  const jornada = (typeof reportRange !== 'undefined' ? reportRange : globalThis.reportRange) === 'today' && typeof jornadaActual === 'function' ? jornadaActual() : null, turnoPrevio = jornada ? jornadaAnterior(jornada) : null;
+  const { from, to } = reportBounds(), prev = previousBounds(), payments = reportPayments();
+  const prevPayments = turnoPrevio ? state.payments.filter(p => p.shiftId === turnoPrevio.id) : paymentsBetween(prev.from, prev.to);
+  const data = { from, to, prev, turnoPrevio, jornada, payments, cur: paymentMetrics(payments), old: paymentMetrics(prevPayments), byMethod: {}, byProduct: {}, byCategory: {}, byWaiter: {}, hours: Array(24).fill(0), hourCount: Array(24).fill(0), weekdays: Array(7).fill(0), weekdayDays: Array(7).fill(0) };
   payments.forEach(p => {
     if (Array.isArray(p.payments) && p.payments.length > 0) {
       p.payments.forEach(tender => {
@@ -866,7 +869,8 @@ function reportDataset() {
     });
   });
   for (let d = parseISO(from), n = 0; localISO(d) <= to && n < 800; d.setDate(d.getDate() + 1), n++) data.weekdayDays[d.getDay()]++;
-  data.purchases = state.purchases.filter(p => p.date >= from && p.date <= to); data.expenses = state.expenses.filter(e => e.date >= from && e.date <= to);
+  if (jornada) { data.purchases = state.purchases.filter(p => deJornada(p, jornada)); data.expenses = state.expenses.filter(e => deJornada(e, jornada)); }
+  else { data.purchases = state.purchases.filter(p => p.date >= from && p.date <= to); data.expenses = state.expenses.filter(e => e.date >= from && e.date <= to); }
   data.stock = state.stockLog.filter(e => e.date >= from && e.date <= to);
   const sum = (type, sign) => data.stock.filter(e => e.type === type && Math.sign(e.value) === sign).reduce((s, e) => s + Math.abs(e.value), 0);
   data.mermas = sum('merma', -1); data.faltantes = sum('conteo', -1); data.sobrantes = sum('conteo', 1);
@@ -907,7 +911,7 @@ function renderReports() {
   if ($('#closeDialog')?.open) renderCloseSummary(); // cierre abierto: esperado = base + ventas en efectivo − compras y gastos del turno
 
   // Comparativo con el período anterior
-  $('#comparisonRange').textContent = `${shortDate(d.from)}${d.from === d.to ? '' : ' – ' + shortDate(d.to)} frente a ${shortDate(d.prev.from)}${d.prev.from === d.prev.to ? '' : ' – ' + shortDate(d.prev.to)}`;
+  $('#comparisonRange').textContent = d.jornada ? `Este turno frente al ${d.turnoPrevio ? 'turno anterior' : 'turno anterior (aún no hay)'}` : `${shortDate(d.from)}${d.from === d.to ? '' : ' – ' + shortDate(d.to)} frente a ${shortDate(d.prev.from)}${d.prev.from === d.prev.to ? '' : ' – ' + shortDate(d.prev.to)}`;
   const cmp = [['Ventas', cur.total, old.total, money.format.bind(money), {}], ['Facturas', cur.count, old.count, String, {}], ['Ticket promedio', cur.avg, old.avg, money.format.bind(money), {}], ['Costo de ventas', cur.cost, old.cost, money.format.bind(money), { inverse: true }], ['Utilidad bruta', cur.profit, old.profit, money.format.bind(money), {}], ['Margen bruto', cur.margin, old.margin, v => `${v.toFixed(1)}%`, { pts: true }]];
   $('#comparisonReport').innerHTML = `<table class="compare-table"><thead><tr><th></th><th>Actual</th><th>Anterior</th><th>Variación</th></tr></thead><tbody>${cmp.map(([label, a, b, fmt, opts]) => `<tr><td>${label}</td><td><strong>${fmt(a)}</strong></td><td>${fmt(b)}</td><td>${deltaCell(a, b, opts)}</td></tr>`).join('')}</tbody></table>`;
 
@@ -976,7 +980,7 @@ let reportTab = 'summary', netRange = 'month', netFrom = '', netTo = '';
 const NET_EXPENSE_GROUPS = ['Arriendo', 'Servicios', 'Personal / DJ', 'Insumos / caja menor', 'Otros'];
 function netBounds() {
   const end = today(), base = parseISO(end);
-  if (netRange === 'today') return { from: end, to: end };
+  if (netRange === 'today') { const j = typeof jornadaActual === 'function' ? jornadaActual() : null; return j ? { from: j.desde, to: j.hasta } : { from: end, to: end }; } // la jornada (abrir → cerrar caja)
   if (netRange === 'week') { const start = new Date(base); start.setDate(start.getDate() - (start.getDay() + 6) % 7); return { from: localISO(start), to: end }; } // semana de lunes a hoy
   if (netRange === 'month') return { from: localISO(new Date(base.getFullYear(), base.getMonth(), 1)), to: end };
   if (netRange === 'lastMonth') return { from: localISO(new Date(base.getFullYear(), base.getMonth() - 1, 1)), to: localISO(new Date(base.getFullYear(), base.getMonth(), 0)) };
