@@ -74,6 +74,7 @@ Hoja de ruta y estado real del proyecto. **Al empezar cada sesión de trabajo: l
 - [x] **Fotos de productos entre equipos** (16-12-2026, `f78e3ed`, caché v61): tabla `fotos_productos` creada en el VPS y comprobada desde la app. Prueba `scratch/test-fotos-entre-cajas.js`.
 - [x] **Historial de cierres de caja entre equipos** (16-12-2026, `ce541e1`, caché v62): se bajan de `turnos_caja` y salen en Reportes. Prueba `scratch/test-cierres-entre-cajas.js`.
 - [x] **«Efectivo recibido» abre vacío en cada cobro** (17-12-2026, caché v63): arrastraba el valor de la cuenta anterior (`openPayment` en `app.js`). Prueba `scratch/test-efectivo-recibido-vacio.js`.
+- [x] **Retoques visuales, ronda 1** (17-12-2026, caché v64, solo `design.css`, sin cambiar el diseño): botones de sección alineados, tarjetas de inventario parejas, tablas con aire entre columnas y filas que se resaltan, métodos de pago en cuadrícula, foco visible naranja, barras de desplazamiento finas, controles de mesas en celular a todo el ancho. Probado en noche, día y celular en modo demo. Siguiente ronda sugerida: Facturas, Reportes, Mi negocio y el login.
 - [ ] Sin sincronizar entre equipos: categorías sin productos.
 - [x] Cierre de caja sin contar: se deja como está (decisión de la usuaria, 16-12-2026): el efectivo contado no es obligatorio. No volver a proponerlo salvo que ella lo traiga.
 - [x] Arreglo del total en «Corregir factura» (mostraba $0 por dos funciones `draftTotal`), publicado el 16-12-2026 (`9905df0`, caché v57).

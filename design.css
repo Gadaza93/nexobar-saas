@@ -1680,3 +1680,49 @@ button, a, [role="button"], select, label { touch-action: manipulation; -webkit-
 /* Historial → cierres de caja anteriores, plegados */
 .closings-more summary { cursor: pointer; padding: 10px 2px; color: var(--muted); font-weight: 600; }
 .closings-more .history-list { margin-top: 6px; }
+
+/* ===== Retoques visuales (17-12-2026): orden, espaciado y detalles; el diseño no cambia ===== */
+
+/* Encabezados de sección: los botones de acción se alinean a la derecha y, si no caben, bajan ordenados */
+.section-heading { flex-wrap: wrap; row-gap: 12px; }
+.section-heading > .inline-actions, .section-heading > .section-actions { margin-left: auto; justify-content: flex-end; align-items: center; }
+.section-heading .outline-button, .section-heading .primary-button { min-height: 38px; }
+
+/* Resumen de inventario: las tarjetas se reparten parejo (antes la cuarta quedaba sola en otra fila) */
+.inventory-summary { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+
+/* Tablas: más aire a los lados, filas que se resaltan al pasar y sin línea de más al final */
+.data-card:has(> table) { overflow-x: auto; }
+.data-card th, .data-card td { padding-right: 10px; vertical-align: middle; }
+.data-card th:last-child, .data-card td:last-child { padding-right: 0; }
+.data-card td:last-child { white-space: nowrap; }
+.data-card td { font-variant-numeric: tabular-nums; }
+.data-card tbody tr { transition: background .12s ease; }
+.data-card tbody tr:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.data-card tbody tr:last-child td { border-bottom: 0; }
+
+/* Métodos de pago: cuadrícula pareja en vez de botones de distinto ancho en filas desiguales */
+.payment-methods-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-auto-rows: 1fr; gap: 8px; }
+.payment-method-chip { display: flex; align-items: center; justify-content: center; }
+.payment-method-chip { padding: 9px 10px; text-align: center; }
+
+/* Ventanas pequeñas: la etiqueta de un campo no queda pegada al texto de arriba */
+.small-dialog > p.muted + .field-label { display: block; margin-top: 16px; margin-bottom: 6px; }
+
+/* Foco visible con el color de la marca (teclado y lector de códigos) */
+button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* Botones: respuesta al tocar */
+.primary-button:active, .outline-button:active, .payment-method-chip:active, .segmented button:active { transform: translateY(1px); }
+
+/* Barras de desplazamiento finas con los colores del tema */
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+
+/* Celulares: los controles de mesas ocupan el ancho completo y quedan alineados a la izquierda */
+@media (max-width: 768px) {
+  .section-heading > .section-actions, .section-heading > .inline-actions { width: 100%; margin-left: 0; justify-content: flex-start; }
+  .section-actions .segmented { width: 100%; }
+  .section-actions .segmented button { flex: 1; }
+  .section-actions > .outline-button { flex: 1 1 auto; white-space: nowrap; min-height: 42px; }
+}
