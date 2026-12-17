@@ -31,7 +31,7 @@ const ctx = vm.createContext({
 });
 ctx.getPOSProducts = () => ctx.state.products;
 ctx.globalThis = ctx;
-vm.runInContext(bloque('// «Más vendidos»: acceso rápido', 'function renderOrderTicket') + '\nthis.MAS = MAS_VENDIDOS;', ctx);
+vm.runInContext(bloque('// Orden de las listas de productos', 'function renderOrderTicket') + '\nthis.MAS = MAS_VENDIDOS;', ctx);
 const MAS = ctx.MAS;
 const enGrilla = () => [...els['#productGrid'].innerHTML.matchAll(/data-product="([^"]+)"/g)].map(m => m[1]);
 
@@ -67,3 +67,20 @@ vm.runInContext('renderOrderCatalog()', ctx);
 assert.ok(!enGrilla().includes('poker'), 'un producto borrado no aparece');
 assert.ok(vm.runInContext('masVendidosIds().length', ctx) <= 12);
 console.log('✓ un producto borrado no aparece y la lista tiene máximo 12');
+
+// 5. Fuera de «Más vendidos» el catálogo va por categoría y nombre (A→Z, con números en orden natural):
+//    un producto recién creado no queda de último (pedido de la usuaria, 17-12-2026)
+ctx.state.products = [
+  { id: 'z', name: 'Zumo', category: 'Otros', price: 1, stock: 1 },
+  { id: 'c10', name: 'Cerveza 10', category: 'Cervezas', price: 1, stock: 1 },
+  { id: 'a', name: 'águila', category: 'Cervezas', price: 1, stock: 1 },
+  { id: 'c2', name: 'Cerveza 2', category: 'Cervezas', price: 1, stock: 1 },
+  { id: 'nuevo', name: 'Agua', category: 'Otros', price: 1, stock: 1 }, // el último creado
+];
+ctx.state.activeCategory = 'Todos';
+vm.runInContext('renderOrderCatalog()', ctx);
+assert.deepStrictEqual(enGrilla(), ['a', 'c2', 'c10', 'nuevo', 'z']);
+ctx.state.activeCategory = 'Otros';
+vm.runInContext('renderOrderCatalog()', ctx);
+assert.deepStrictEqual(enGrilla(), ['nuevo', 'z'], 'dentro de su categoría, en orden alfabético');
+console.log('✓ el catálogo va por categoría y nombre: un producto nuevo queda en su lugar alfabético');

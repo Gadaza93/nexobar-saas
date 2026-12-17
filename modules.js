@@ -594,6 +594,7 @@ function renderProducts() {
   }
   const f = catalogFilter.products; f.cat = fillCategoryFilter('#productCategoryFilter', f.cat);
   const list = state.products.filter(p => (!f.cat || (p.category || 'Sin categoría') === f.cat) && matchesSearch(`${p.name} ${p.category || ''}`, f.q));
+  if (typeof compararCatalogo === 'function') list.sort(compararCatalogo); // por categoría y nombre (app.js)
   setCatalogCount('#productCount', list.length, state.products.length, 'productos');
   if (!list.length) { tbody.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:28px 16px;font-size:14px;">Ningún producto coincide con la búsqueda.</td></tr>'; return; }
   tbody.innerHTML = list.map(product => {

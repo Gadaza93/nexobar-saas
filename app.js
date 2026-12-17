@@ -769,6 +769,7 @@ function renderInventory() {
   const catOf = id => (state.products.find(p => p.inventoryId === id)?.category) || 'Sin categoría';
   const statusOf = item => item.qty <= 0 ? 'out' : item.qty <= item.min ? 'low' : 'good';
   const list = state.inventory.filter(item => (!f.cat || catOf(item.id) === f.cat) && (!f.status || statusOf(item) === f.status) && matchesSearch(`${item.name} ${catOf(item.id)}`, f.q));
+  list.sort((a, b) => compararCatalogo({ category: catOf(a.id), name: a.name }, { category: catOf(b.id), name: b.name }));
   if (filtros) setCatalogCount('#inventoryCount', list.length, state.inventory.length, 'productos');
   if (!list.length) { document.querySelector('#inventoryTable').innerHTML = '<tr><td colspan="5" class="muted" style="text-align:center;padding:28px 16px;font-size:14px;">Ningún producto coincide con la búsqueda o el filtro.</td></tr>'; return; }
   document.querySelector('#inventoryTable').innerHTML = list.map(item => {
@@ -1077,6 +1078,14 @@ function renderOrderDialog() {
   renderOrderCatalog();
   renderOrderTicket();
 }
+// Orden de las listas de productos (catálogo del pedido, Productos e Inventario): por categoría y, dentro de cada una,
+// por nombre en orden alfabético (español, «Cerveza 2» antes que «Cerveza 10»). Sin esto un producto nuevo quedaba de último.
+const ordenTexto = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
+function compararCatalogo(a, b) {
+  return ordenTexto.compare(String(a?.category || 'General').trim(), String(b?.category || 'General').trim())
+    || ordenTexto.compare(String(a?.name || '').trim(), String(b?.name || '').trim());
+}
+globalThis.compararCatalogo = compararCatalogo;
 // «Más vendidos»: acceso rápido en el pedido a los productos que más unidades vendieron en los últimos 30 días
 // (90 si hay pocas ventas), para no buscarlos por categoría o por nombre. Se recalcula solo cuando cambian las ventas.
 const MAS_VENDIDOS = '⭐ Más vendidos';
@@ -1166,6 +1175,7 @@ function renderOrderCatalog() {
     return true;
   });
   if (enMasVendidos && !search) products.sort((a, b) => topOrden.get(a.id) - topOrden.get(b.id));
+  else products.sort(compararCatalogo);
 
   // 4. Renderizar tarjetas de productos con nombre, precio, categoría y stock
   if (products.length > 0) {
