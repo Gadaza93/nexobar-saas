@@ -682,6 +682,7 @@ function configuracionNegocio(prof, { orders, cashShift } = {}) {
     ...perfil,
     ...(ordersTableMode === true ? {} : { orders: pedidos }),
     cashShift: cashShift || ((typeof state !== "undefined" && state?.cashShift) ? state.cashShift : { status: "closed" }),
+    categorias: categoriasLocales(),
     // PIN de administrador: solo sal y hash, con la fecha del cambio para que las cajas no lo pisen con uno más viejo
     ...(admin ? { admin_salt: admin.salt, admin_hash: admin.pinHash, admin_pin_at: Number(admin.pinAt) || 0, mustChangePin: Boolean(admin.mustChangePin) } : {})
   };
@@ -755,6 +756,56 @@ function applyRemoteTeam(remoto) {
   } catch (e) { /* sin interfaz */ }
 }
 
+/* ---------- Categorías entre equipos (negocios.configuracion.categorias) ----------
+   Antes cada caja armaba sus categorías con las de los productos que descargaba: una categoría sin productos se
+   quedaba en el equipo donde se creó. Ahora viajan como fichas { nombre, borrada, updatedAt }, unidas por nombre (sin
+   distinguir mayúsculas) y gana el cambio más reciente; borrar o renombrar deja la ficha marcada como borrada para que
+   no reviva desde otro equipo. Igual que el equipo: se une al descargar, en tiempo real y antes de cada escritura.
+   Prueba: scratch/test-categorias-entre-cajas.js */
+const claveCategoria = nombre => String(nombre || "").trim().toLowerCase();
+function unirCategorias(...listas) {
+  const porClave = new Map();
+  for (const c of listas.flatMap(l => (Array.isArray(l) ? l : []))) {
+    const nombre = String(c?.nombre || "").trim();
+    if (!nombre || nombre === "Todos") continue;
+    const f = { nombre, borrada: Boolean(c.borrada), updatedAt: Number(c.updatedAt) || 0 }, clave = claveCategoria(nombre), previa = porClave.get(clave);
+    // Empate: gana la que sigue viva (una caja que nunca la tocó no la borra)
+    if (!previa || f.updatedAt > previa.updatedAt || (f.updatedAt === previa.updatedAt && previa.borrada && !f.borrada)) porClave.set(clave, f);
+  }
+  return [...porClave.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
+// Fichas de este equipo: las marcadas al crear, renombrar o borrar (state.categoriasMeta) y las que solo están en la lista
+function categoriasLocales() {
+  if (typeof state === "undefined" || !state) return [];
+  const meta = state.categoriasMeta && typeof state.categoriasMeta === "object" ? Object.values(state.categoriasMeta) : [];
+  const conFicha = new Set(meta.map(c => claveCategoria(c.nombre)));
+  const sinFicha = (Array.isArray(state.categories) ? state.categories : []).filter(n => !conFicha.has(claveCategoria(n))).map(nombre => ({ nombre, borrada: false, updatedAt: 0 }));
+  return unirCategorias(meta, sinFicha);
+}
+function applyRemoteCategories(remoto) {
+  if (typeof state === "undefined" || !state || isDemoMode()) return;
+  const unido = unirCategorias(remoto, categoriasLocales());
+  state.categoriasMeta = Object.fromEntries(unido.map(c => [claveCategoria(c.nombre), c]));
+  // Esta caja tiene una categoría, o un cambio, que la nube no: se sube
+  if (state.profile && JSON.stringify(unido) !== JSON.stringify(unirCategorias(remoto))) {
+    state.profile.sync_status = "pending";
+    scheduleSync();
+  }
+  const vivas = unido.filter(c => !c.borrada).map(c => c.nombre);
+  const antes = Array.isArray(state.categories) ? state.categories : [];
+  // Se conservan las que usan los productos de este equipo, aunque estén borradas en otro (un producto necesita su categoría)
+  const deProductos = (state.products || []).map(p => String(p.category || "").trim()).filter(Boolean);
+  const final = [];
+  for (const n of [...vivas, ...deProductos]) if (!final.some(f => claveCategoria(f) === claveCategoria(n))) final.push(n);
+  if (JSON.stringify([...final].sort()) === JSON.stringify([...antes].sort())) return;
+  state.categories = final;
+  if (typeof scheduleSave === "function") scheduleSave();
+  try {
+    if (typeof renderCategoryOptions === "function") renderCategoryOptions();
+    if (typeof renderCategoryList === "function") renderCategoryList();
+  } catch (e) { /* sin interfaz */ }
+}
+
 /* Escritura de la fila del negocio. En Supabase las cajas solo pueden ACTUALIZAR `nombre` y `configuracion` (permisos
    por columna) y no pueden crear filas: así un bar no puede tocar activo, plan ni fecha_vencimiento. La fila la crea el
    SuperAdmin (admin_create_negocio). Antes se usaba upsert con todas las columnas y Supabase lo rechazaba siempre (403). */
@@ -764,8 +815,9 @@ async function actualizarNegocio(sb, payload) {
   const { data: actual, error: leerErr } = await sb.from("negocios").select("configuracion").eq("id", String(payload.id)).maybeSingle();
   if (leerErr) return { error: leerErr };
   const equipo = unirEquipo(actual?.configuracion?.equipo, payload.configuracion?.equipo, usuariosCompartidos());
+  const categorias = unirCategorias(actual?.configuracion?.categorias, payload.configuracion?.categorias, categoriasLocales());
   const { data, error } = await sb.from("negocios")
-    .update({ nombre: payload.nombre, configuracion: { ...payload.configuracion, equipo } })
+    .update({ nombre: payload.nombre, configuracion: { ...payload.configuracion, equipo, categorias } })
     .eq("id", String(payload.id))
     .select("id");
   if (error) return { error };
@@ -2226,6 +2278,7 @@ async function pullAllFromSupabase(businessId) {
             applyAdminPinLocally(remotePin, cfgPin.admin_salt, cfgPin.admin_hash, cfgPin.admin_pin_at);
           }
           applyRemoteTeam(cfgPin.equipo);
+          applyRemoteCategories(cfgPin.categorias);
 
           results.negocios = 1;
         }
@@ -2806,7 +2859,7 @@ function setupRealtime() {
             if (newAdminPin || (cfgPin.admin_salt && cfgPin.admin_hash)) {
               applyAdminPinLocally(newAdminPin, cfgPin.admin_salt, cfgPin.admin_hash, cfgPin.admin_pin_at);
             }
-            if (row.configuracion) applyRemoteTeam(cfgPin.equipo);
+            if (row.configuracion) { applyRemoteTeam(cfgPin.equipo); applyRemoteCategories(cfgPin.categorias); }
 
             const remoteShift = row.configuracion?.cashShift;
             if (remoteShift && typeof remoteShift === "object") {
