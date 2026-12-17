@@ -106,7 +106,7 @@
             <span class="catalog-count" id="inventoryCount"></span>
           </div>
           <div class="data-card"><table><thead><tr><th>Producto</th><th>Disponible</th><th>Mínimo</th><th>Estado</th><th></th></tr></thead><tbody id="inventoryTable"></tbody></table></div>
-          <div class="data-card stock-log-card"><h3>Historial de Ajustes de Stock (Mermas, cortesías y conteos)</h3><table><thead><tr><th>Fecha y hora</th><th>Motivo / Tipo</th><th>Producto</th><th>Cantidad</th><th>Valor costo</th><th>Valor venta</th><th>Observación</th><th>Responsable</th></tr></thead><tbody id="stockLogTable"></tbody></table></div>
+          <details class="data-card stock-log-card"><summary><h3>Historial de Ajustes de Stock (Mermas, cortesías y conteos)</h3></summary><table><thead><tr><th>Fecha y hora</th><th>Motivo / Tipo</th><th>Producto</th><th>Cantidad</th><th>Valor costo</th><th>Valor venta</th><th>Observación</th><th>Responsable</th></tr></thead><tbody id="stockLogTable"></tbody></table></details>
         </section>
 
         <section id="products" class="view">
@@ -143,13 +143,19 @@
         <section id="profile" class="view">
           <div class="section-heading"><div><h2>Mi negocio</h2><p>Datos de tu establecimiento para comprobantes, comandas y facturas impresas.</p></div></div>
           <div class="subscription-banner" data-subscription-banner role="status" hidden></div>
+          <div class="subtab-bar" role="tablist" aria-label="Secciones de Mi negocio" data-subtab-bar="negocio">
+            <button type="button" class="subtab active" role="tab" data-subtab="negocio">Negocio y licencia</button>
+            <button type="button" class="subtab" role="tab" data-subtab="caja">Caja e impresión</button>
+            <button type="button" class="subtab" role="tab" data-subtab="datos">Datos y respaldos</button>
+            <button type="button" class="subtab" role="tab" data-subtab="mesas">Mesas</button>
+          </div>
           <div class="profile-grid">
           <div class="profile-col">
-          <div class="profile-layout">
+          <div class="profile-layout" data-subtab-group="negocio" data-pane="negocio">
             <article class="data-card profile-card"><div id="profileImagePreview" class="profile-image-preview">N</div><label class="outline-button file-button">Cambiar logo del ticket<input id="businessImage" type="file" accept="image/*" hidden /></label><p class="muted center">Logotipo exclusivo para comprobantes y facturas impresas.</p></article>
             <article class="data-card profile-form"><label class="field-label" for="businessName">Nombre del establecimiento</label><input id="businessName" type="text" placeholder="Ej. NexoBar" /><label class="field-label" for="businessNit">NIT / RUT</label><input id="businessNit" type="text" placeholder="Ej. 900.000.000-1" /><label class="field-label" for="businessAddress">Dirección</label><input id="businessAddress" type="text" placeholder="Ej. Carrera 00 # 00-00" /><div class="two-fields"><div><label class="field-label" for="businessPhone">Número celular del local</label><input id="businessPhone" type="tel" placeholder="Ej. 300 000 0000" /></div><div><label class="field-label" for="businessOwnerPhone">Teléfono del Administrador / Dueño (WhatsApp)</label><input id="businessOwnerPhone" type="tel" placeholder="Ej. +57 300 123 4567" /></div></div><label class="field-label" for="businessSyncId">Identificador de sincronización en la nube (ID de Negocio)</label><input id="businessSyncId" type="text" placeholder="nexobar_default" /><button id="saveProfileButton" class="primary-button">Guardar información</button></article>
           </div>
-          <article class="data-card subscription-card" id="subscriptionCard">
+          <article class="data-card subscription-card" id="subscriptionCard" data-subtab-group="negocio" data-pane="negocio">
             <h3>Licencia NexoBar</h3>
             <div class="subscription-grid">
               <div><span class="field-label">Estado</span><strong id="subscriptionStatus" class="subscription-badge">—</strong></div>
@@ -161,7 +167,7 @@
           </article>
           </div>
           <div class="profile-col">
-          <article class="data-card backup-card" id="cloudSyncCard">
+          <article class="data-card backup-card" id="cloudSyncCard" data-subtab-group="negocio" data-pane="datos">
             <h3>Sincronización en la nube (Supabase)</h3>
             <p class="muted">Conecta tu negocio en la nube para usar NexoBar desde múltiples dispositivos (computador, celular, tablet o acceso web). Puedes descargar todos tus datos existentes o forzar la subida de cambios.</p>
             <div class="backup-actions">
@@ -170,14 +176,14 @@
             </div>
             <p id="cloudSyncStatus" class="muted" style="margin-top:0.4rem;font-size:0.85rem;"></p>
           </article>
-          <article class="data-card backup-card" id="shiftResetCard">
+          <article class="data-card backup-card" id="shiftResetCard" data-subtab-group="negocio" data-pane="caja">
             <h3>Turno y Estado de Caja</h3>
             <p class="muted">Si la caja presenta un saldo desfasado por turnos anteriores no cerrados o inconsistentes, puedes reiniciar el turno y restablecer el saldo esperado a $0 tanto localmente como en la nube.</p>
             <div class="backup-actions">
               <button id="resetShiftConfigButton" class="danger-outline-button" type="button">⚠️ Forzar cierre de turno y reiniciar saldo a $0</button>
             </div>
           </article>
-          <article class="data-card backup-card print-settings-card" id="printSettingsCard">
+          <article class="data-card backup-card print-settings-card" id="printSettingsCard" data-subtab-group="negocio" data-pane="caja">
             <h3>Impresión de tickets</h3>
             <p class="muted">Comprobantes de venta, reimpresiones y Ticket Z para impresoras térmicas. Se guarda en este equipo.</p>
             <div class="print-settings-grid">
@@ -191,7 +197,7 @@
             <label class="check-row" data-desktop-only hidden><input type="checkbox" id="printSilent" /> Imprimir directo, sin mostrar el diálogo de impresión</label>
             <div class="backup-actions"><button id="printTestButton" class="outline-button" type="button">🖨 Imprimir ticket de prueba</button></div>
           </article>
-          <article class="data-card backup-card" data-perm="backup">
+          <article class="data-card backup-card" data-perm="backup" data-subtab-group="negocio" data-pane="datos">
             <h3>Respaldos de la base de datos</h3>
             <p class="muted">Se guarda una copia completa de todo (ventas, inventario, usuarios, bitácora). Para restaurarla usa «Importar respaldo».</p>
             <div id="backupStatus" class="backup-status"></div>
@@ -205,7 +211,7 @@
           </article>
           </div>
           </div>
-          <article class="data-card floor-designer-card" id="floorDesignerCard" data-perm="tables">
+          <article class="data-card floor-designer-card" id="floorDesignerCard" data-perm="tables" data-subtab-group="negocio" data-pane="mesas">
             <div class="floor-designer-head">
               <div><h3>Mesas y distribución</h3><p class="muted">Arrastra las mesas para ubicarlas como en tu local (mouse o dedo). Toca una para renombrarla, cambiar su tipo o zona. Los cambios se aplican al pulsar «Guardar distribución».</p><p class="plan-table-count" data-plan-table-count hidden></p></div>
               <div class="inline-actions"><button type="button" id="floorAddTable" class="outline-button">+ Mesa</button><button type="button" id="floorAddCounter" class="outline-button">+ Mostrador/Barra</button><button type="button" id="floorDiscardButton" class="outline-button" disabled>Descartar</button><button type="button" id="floorSaveButton" class="primary-button" disabled>Guardar distribución</button></div>
@@ -265,26 +271,32 @@
             <button class="filter-chip" data-report-range="30">30 días</button>
             <label class="filter-date"><span>Fecha</span><input type="date" id="reportDate" aria-label="Escoger una fecha" /></label>
           </div>
-          <div class="report-layout">
-            <article class="data-card wide-report" id="dailyChartCard" hidden><h3>Ventas por día</h3><div id="dailyChart" class="day-chart"></div><div id="dailySummary" class="report-list"></div></article>
-            <article class="data-card report-total"><span>Venta registrada</span><strong id="reportTotal">$0</strong><small id="reportTicket">0 tickets · Promedio $0</small></article>
-            <article class="data-card"><h3>Pagos recibidos</h3><div id="paymentReport" class="report-list"></div></article>
-            <article class="data-card"><h3>Productos más vendidos</h3><div id="productReport" class="report-list"></div></article>
-            <article class="data-card chart-card"><h3>Ventas por producto</h3><div id="profitChart" class="bar-chart"></div></article>
-            <article class="data-card"><h3>Informe de utilidad bruta</h3><div id="profitReport" class="report-list"></div></article>
-            <article class="data-card"><h3 id="opsTitle">Compras y gastos de hoy</h3><div id="operationsReport" class="report-list"></div></article>
-            <article class="data-card wide-report"><h3>Comparativo con el período anterior</h3><p class="muted" id="comparisonRange"></p><div id="comparisonReport"></div></article>
-            <article class="data-card wide-report"><h3>Ventas por hora</h3><p class="muted">Cuándo reforzar personal: las barras naranja marcan la hora pico.</p><div id="hourChart" class="day-chart hour-chart"></div><div id="hourSummary" class="report-list"></div></article>
-            <article class="data-card wide-report"><h3>Ventas por día de la semana</h3><div id="weekdayChart" class="day-chart weekday-chart"></div><div id="weekdaySummary" class="report-list"></div></article>
-            <article class="data-card chart-card"><h3>Ventas por categoría</h3><div id="categoryChart" class="bar-chart"></div></article>
-            <article class="data-card"><h3>Ventas por mesero</h3><div id="waiterReport" class="report-list"></div></article>
-            <article class="data-card"><h3>Mermas y diferencias de inventario</h3><div id="stockReport" class="report-list"></div></article>
-            <article class="data-card"><h3>Próximo cierre</h3><p class="muted">Revisa el efectivo, anota las novedades y registra el cierre cuando termine el turno.</p><button id="openCloseButton" class="outline-button full">Preparar cierre de caja</button></article>
+          <div class="subtab-bar" role="tablist" aria-label="Qué ver del reporte" data-subtab-bar="reportes">
+            <button type="button" class="subtab active" role="tab" data-subtab="ventas">Ventas</button>
+            <button type="button" class="subtab" role="tab" data-subtab="rentabilidad">Rentabilidad</button>
+            <button type="button" class="subtab" role="tab" data-subtab="tendencias">Tendencias</button>
+            <button type="button" class="subtab" role="tab" data-subtab="cierres">Cierres e historial</button>
           </div>
-          <div class="section-heading history-heading"><div><h2>Cierres de caja</h2><p>Los de todos tus equipos. A la derecha, la venta total del turno.</p></div></div>
-<div id="closingsList" class="history-list"></div>
-<div class="section-heading history-heading"><div><h2>Historial de movimientos</h2><p>Últimas facturas, compras, gastos y cierres.</p></div></div>
-          <div id="historyList" class="history-list"></div>
+          <div class="report-layout">
+            <article data-subtab-group="reportes" data-pane="ventas" class="data-card wide-report" id="dailyChartCard" hidden><h3>Ventas por día</h3><div id="dailyChart" class="day-chart"></div><div id="dailySummary" class="report-list"></div></article>
+            <article data-subtab-group="reportes" data-pane="ventas" class="data-card report-total"><span>Venta registrada</span><strong id="reportTotal">$0</strong><small id="reportTicket">0 tickets · Promedio $0</small></article>
+            <article data-subtab-group="reportes" data-pane="ventas" class="data-card"><h3>Pagos recibidos</h3><div id="paymentReport" class="report-list"></div></article>
+            <article data-subtab-group="reportes" data-pane="ventas" class="data-card"><h3>Productos más vendidos</h3><div id="productReport" class="report-list"></div></article>
+            <article data-subtab-group="reportes" data-pane="ventas" class="data-card chart-card"><h3>Ventas por producto</h3><div id="profitChart" class="bar-chart"></div></article>
+            <article data-subtab-group="reportes" data-pane="rentabilidad" class="data-card"><h3>Informe de utilidad bruta</h3><div id="profitReport" class="report-list"></div></article>
+            <article data-subtab-group="reportes" data-pane="rentabilidad" class="data-card"><h3 id="opsTitle">Compras y gastos de hoy</h3><div id="operationsReport" class="report-list"></div></article>
+            <article data-subtab-group="reportes" data-pane="ventas" class="data-card wide-report"><h3>Comparativo con el período anterior</h3><p class="muted" id="comparisonRange"></p><div id="comparisonReport"></div></article>
+            <article data-subtab-group="reportes" data-pane="tendencias" class="data-card wide-report"><h3>Ventas por hora</h3><p class="muted">Cuándo reforzar personal: las barras naranja marcan la hora pico.</p><div id="hourChart" class="day-chart hour-chart"></div><div id="hourSummary" class="report-list"></div></article>
+            <article data-subtab-group="reportes" data-pane="tendencias" class="data-card wide-report"><h3>Ventas por día de la semana</h3><div id="weekdayChart" class="day-chart weekday-chart"></div><div id="weekdaySummary" class="report-list"></div></article>
+            <article data-subtab-group="reportes" data-pane="tendencias" class="data-card chart-card"><h3>Ventas por categoría</h3><div id="categoryChart" class="bar-chart"></div></article>
+            <article data-subtab-group="reportes" data-pane="tendencias" class="data-card"><h3>Ventas por mesero</h3><div id="waiterReport" class="report-list"></div></article>
+            <article data-subtab-group="reportes" data-pane="rentabilidad" class="data-card"><h3>Mermas y diferencias de inventario</h3><div id="stockReport" class="report-list"></div></article>
+            <article data-subtab-group="reportes" data-pane="cierres" class="data-card"><h3>Próximo cierre</h3><p class="muted">Revisa el efectivo, anota las novedades y registra el cierre cuando termine el turno.</p><button id="openCloseButton" class="outline-button full">Preparar cierre de caja</button></article>
+          </div>
+          <div data-subtab-group="reportes" data-pane="cierres" class="section-heading history-heading"><div><h2>Cierres de caja</h2><p>Los de todos tus equipos. A la derecha, la venta total del turno.</p></div></div>
+<div data-subtab-group="reportes" data-pane="cierres" id="closingsList" class="history-list"></div>
+<div data-subtab-group="reportes" data-pane="cierres" class="section-heading history-heading"><div><h2>Historial de movimientos</h2><p>Últimas facturas, compras, gastos y cierres.</p></div></div>
+          <div data-subtab-group="reportes" data-pane="cierres" id="historyList" class="history-list"></div>
           </div>
           <div id="reportWatermarkBottom" class="demo-watermark-bar demo-watermark-bottom" hidden>DOCUMENTO DE DEMOSTRACIÓN — NETXPREMIUM</div>
           <p id="printFooter" class="print-footer" hidden></p>

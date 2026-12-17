@@ -1726,3 +1726,24 @@ input:focus-visible, textarea:focus-visible { outline: none; border-color: var(-
   .section-actions .segmented button { flex: 1; }
   .section-actions > .outline-button { flex: 1 1 auto; white-space: nowrap; min-height: 42px; }
 }
+
+/* ===== Retoques visuales ronda 2: sub-pestañas y secciones plegables ===== */
+.subtab-bar { display: flex; gap: 4px; margin: 4px 0 18px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.subtab-bar::-webkit-scrollbar { display: none; }
+.subtab { padding: 10px 16px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; margin-bottom: -1px; white-space: nowrap; transition: color .12s ease; }
+.subtab:hover { color: var(--text); }
+.subtab.active { color: var(--accent-ink); border-bottom-color: var(--accent); }
+.subtab-off { display: none !important; }
+@media print { .subtab-bar { display: none !important; } .subtab-off { display: revert !important; } }
+details.stock-log-card > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; }
+details.stock-log-card > summary::-webkit-details-marker { display: none; }
+details.stock-log-card > summary::before { content: '▸'; color: var(--muted); transition: transform .15s ease; }
+details.stock-log-card[open] > summary::before { transform: rotate(90deg); }
+details.stock-log-card > summary h3 { margin: 0; }
+details.stock-log-card[open] > summary { margin-bottom: 14px; }
+@media (max-width: 768px) { .subtab { flex: 1; padding: 10px 12px; } }
+/* Mi negocio por pestañas: una sola columna, sin hueco a la izquierda */
+.profile-grid { grid-template-columns: minmax(0, 1fr) !important; max-width: 820px; }
+.profile-grid > .profile-col { display: contents; }
+.profile-grid > .profile-col > *, .profile-grid > * { margin-top: 0; }
+.profile-grid, .profile-grid .profile-col { gap: 18px; }

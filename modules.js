@@ -1006,6 +1006,15 @@ function netProfitDataset(from, to) {
   const net = m.profit - expenses;
   return { from, to, payments, sales: m.total, invoices: m.count, cogs: m.cost, gross: m.profit, grossMargin: m.margin, expenses, expenseCount: count, fromDrawer, groups, net, netMargin: m.total ? net / m.total * 100 : 0 };
 }
+/* Sub-pestañas (Reportes y Mi negocio): una barra [data-subtab-bar="grupo"] con botones data-subtab="nombre"; lo que lleve
+   data-subtab-group="grupo" y data-pane="nombre" se ve solo con su pestaña activa. Ocultar es solo visual (clase subtab-off):
+   todo se sigue dibujando y, al imprimir, sale completo. */
+function activarSubtab(grupo, nombre) {
+  if (typeof document === 'undefined' || !grupo || !nombre) return;
+  document.querySelectorAll(`[data-subtab-bar="${grupo}"] [data-subtab]`).forEach(b => { const on = b.dataset.subtab === nombre; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
+  document.querySelectorAll(`[data-subtab-group="${grupo}"]`).forEach(el => el.classList.toggle('subtab-off', el.dataset.pane !== nombre));
+}
+globalThis.activarSubtab = activarSubtab;
 const REPORT_TAB_FEATURE = { net: 'netProfit', inventory: 'inventoryValue' };
 function applyReportTab() {
   if (typeof document === 'undefined') return;
@@ -1438,6 +1447,7 @@ function handleFloorKeys(event) {
 }
 function openFloorDesigner() {
   document.querySelector('.nav-link[data-view="profile"]')?.click();
+  activarSubtab('negocio', 'mesas'); // el diseñador vive en la pestaña «Mesas» de Mi negocio
   setTimeout(() => document.querySelector('#floorDesignerCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
 }
 globalThis.ensureTableLayout = ensureTableLayout;
@@ -1460,6 +1470,7 @@ function handleModuleClick(event) {
   if (d.removeInvLine !== undefined) { invoiceDraft.items.splice(Number(d.removeInvLine), 1); return renderInvoiceDraft(); }
   if (d.editSupplier) return openSupplierDialog(d.editSupplier);
   if (d.deleteSupplier) return deleteSupplier(d.deleteSupplier);
+  if (d.subtab) return activarSubtab(t.closest('[data-subtab-bar]')?.dataset.subtabBar, d.subtab);
   if (d.reportTab) { reportTab = d.reportTab; return applyReportTab(); }
   if (d.tableView) return setTableView(d.tableView);
   if (d.floorTipo) return setFloorTipo(d.floorTipo);
@@ -1523,6 +1534,7 @@ function handleLoginKeys(event) {
   if (/^\d$/.test(event.key)) { event.preventDefault(); pressPin(event.key); } else if (event.key === 'Backspace') { event.preventDefault(); pressPin('back'); }
 }
 function initModules() {
+  if (typeof document !== 'undefined') document.querySelectorAll('[data-subtab-bar]').forEach(bar => activarSubtab(bar.dataset.subtabBar, bar.querySelector('.subtab.active')?.dataset.subtab));
   ['openPayment', 'confirmPayment'].forEach(n => guard(n, 'charge'));
   ['openShiftDialog', 'openCloseDialog', 'confirmOpenShift', 'confirmClose'].forEach(n => guard(n, 'shift'));
   ['openProductDialog', 'saveProduct', 'deleteProduct', 'openImportProductsDialog'].forEach(n => guard(n, 'products'));
