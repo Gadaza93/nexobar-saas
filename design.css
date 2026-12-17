@@ -1747,3 +1747,18 @@ details.stock-log-card[open] > summary { margin-bottom: 14px; }
 .profile-grid > .profile-col { display: contents; }
 .profile-grid > .profile-col > *, .profile-grid > * { margin-top: 0; }
 .profile-grid, .profile-grid .profile-col { gap: 18px; }
+
+/* ===== Menú lateral del celular: más sobrio (íconos de línea, texto a la izquierda) ===== */
+.mobile-drawer { padding-left: 16px; padding-right: 16px; }
+.mobile-drawer-header { padding-bottom: 18px; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,.07); }
+.mobile-drawer-header #mobileDrawerBrand { font-family: var(--font-display); font-size: 17px; font-weight: 700; letter-spacing: .01em; }
+.mobile-drawer .mobile-drawer-close { width: 34px; height: 34px; font-size: 15px; border-radius: 8px; color: #9CA3AF; }
+.mobile-nav { gap: 2px; }
+.mobile-drawer .mobile-nav .nav-link { position: relative; justify-content: flex-start !important; text-align: left; font-size: 14.5px !important; font-weight: 600; letter-spacing: .005em; padding: 13px 14px; gap: 14px; border-radius: 10px; color: #A8AEBA; min-height: 48px; }
+.mobile-drawer .mobile-nav .nav-link .ico { width: 20px !important; min-width: 20px; height: 20px !important; flex: 0 0 20px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: #8B92A0; opacity: 1; }
+.mobile-drawer .mobile-nav .nav-link:hover { color: #fff; background: rgba(255,255,255,.05); }
+.mobile-drawer .mobile-nav .nav-link:hover .ico { color: #fff; }
+.mobile-drawer .mobile-nav .nav-link.active { color: #fff; background: rgba(255,140,50,.12); }
+.mobile-drawer .mobile-nav .nav-link.active .ico { color: var(--accent); }
+.mobile-drawer .mobile-nav .nav-link.active::before { left: -16px; top: 11px; bottom: 11px; }
+.mobile-drawer .mobile-shift-bar { margin-top: auto; border-radius: 10px; font-size: 13px; font-weight: 600; }
