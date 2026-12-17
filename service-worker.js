@@ -1,4 +1,4 @@
-const CACHE = 'nexobar-pos-v66';
+const CACHE = 'nexobar-pos-v67';
 const ASSETS = [
   './',
   './index.html',

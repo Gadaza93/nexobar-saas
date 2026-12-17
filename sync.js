@@ -541,9 +541,12 @@ function metaVenta(p) {
   CAMPOS_META_VENTA.forEach(k => { if (p[k] !== undefined && p[k] !== null) meta[k] = p[k]; });
   return meta;
 }
-// Sin turno no se sabe nada propio del gasto (p. ej. uno bajado de antes de esta columna): no se inventa su medio de pago
+// Sin turno no se sabe nada propio del gasto (p. ej. uno bajado de antes de esta columna): no se inventa su medio de pago.
+// Un gasto o compra con fecha anterior al turno se guarda a propósito sin turno (fueraDeTurno): sube su medio de pago.
 function metaGasto(g) {
-  return g?.shiftId ? { method: g.method || "Efectivo", shiftId: String(g.shiftId) } : null;
+  if (g?.shiftId) return { method: g.method || "Efectivo", shiftId: String(g.shiftId) };
+  if (g?.fueraDeTurno) return { method: g.method || "Efectivo", fueraDeTurno: true };
+  return null;
 }
 function camposMetaVenta(meta) {
   const out = {};
@@ -2517,7 +2520,7 @@ async function pullAllFromSupabase(businessId) {
                   supplierId: g.proveedor_id ? String(g.proveedor_id) : null,
                   date: parsedDate,
                   method: g.meta?.method || "Efectivo",
-                  ...(g.meta?.shiftId ? { shiftId: String(g.meta.shiftId) } : {}),
+                  ...(g.meta?.shiftId ? { shiftId: String(g.meta.shiftId) } : g.meta?.fueraDeTurno ? { fueraDeTurno: true } : {}),
                   lines: [],
                   total: Number(g.monto ?? 0),
                   createdAt: new Date(g.created_at || g.fecha || Date.now()).getTime(),
@@ -2535,7 +2538,7 @@ async function pullAllFromSupabase(businessId) {
                   description: String(g.descripcion || "Gasto registrado"),
                   amount: Number(g.monto ?? 0),
                   method: g.meta?.method || "Efectivo",
-                  ...(g.meta?.shiftId ? { shiftId: String(g.meta.shiftId) } : {}),
+                  ...(g.meta?.shiftId ? { shiftId: String(g.meta.shiftId) } : g.meta?.fueraDeTurno ? { fueraDeTurno: true } : {}),
                   date: parsedDate,
                   createdAt: new Date(g.created_at || g.fecha || Date.now()).getTime(),
                   created_at: toIsoDate(g.created_at || g.fecha),
