@@ -21,8 +21,8 @@ Hoja de ruta y estado real del proyecto. **Al empezar cada sesión de trabajo: l
   - Para reinstalar o cambiar algo de esto: `../despliegue/scripts/respaldo-externo-desde-pc.ps1` y `vigilar-desde-pc.ps1` (piden sudo y las llaves en la terminal).
 
 **Lo que falta, en este orden:**
-1. **Pagos al VPS (Wompi y Resend)** — la usuaria lo dejó «para otro día» (dirá «pasemos los pagos»). Falta: poner las llaves de Wompi y Resend en el `.env` del VPS (**las escribe ella en la terminal**), la tarea de reintentos con su secreto, la URL de eventos en el panel de Wompi, y mover `crear-compra` de `nexobar.html` y `planes.html` (siguen apuntando a la nube congelada, así que compras y renovaciones nuevas hoy escriben en la base congelada). **El bar vence ~26-12-2026**: si los pagos no están migrados, usar «+30 días» en Central.
-2. **Instalador 1.2.1 para Windows** (las cajas con instalador viejo no reciben equipo, fotos ni cierres; ver P1).
+1. **Licencia del bar:** vencía ~26-12-2026 y se bloquea a los 3 días. Revisarla en Central y dar «+30 días» si no se ha renovado. Las licencias se cobran **a mano, sin Wompi** (decisión del 29-12-2026); «Comprar» en la web abre WhatsApp.
+2. **Resend al VPS** para que vuelva a funcionar «¿Olvidaste tu contraseña?» (la llave la escribe ella en la terminal). **Antes de apagar la nube vieja de Supabase**, comprobar por dónde entran los avisos de Wompi: las recargas de NetxStream pasan por el `wompi-webhook` de NexoBar. El instalador 1.2.1 va de último, cuando la web esté al 100 % (ver P1).
 3. **Ensayo de restauración una vez al mes** y comprobar de vez en cuando que los checks de healthchecks estén verdes. Hacer lo mismo para **NexoRetail** (tiene las copias pendientes; también el arreglo del buffer de nginx que se ofreció y no se hizo).
 4. Guardar los valores del `.env` del VPS en el gestor de contraseñas.
 5. Menores: comprobar en el bar con dos equipos reales (categorías y corte del día ya resueltos, 17-12-2026).
@@ -30,6 +30,8 @@ Hoja de ruta y estado real del proyecto. **Al empezar cada sesión de trabajo: l
 **Reglas de trabajo con la usuaria:** responder en español sencillo; ella escribe contraseñas de sudo y llaves en la terminal; nada de secretos en el chat ni en `PLAN.md`; decisiones tomadas (p. ej. efectivo contado no obligatorio) están en la bóveda de Obsidian (`10-notas/decisiones/`).
 
 ## Cómo trabajamos
+
+**Un chat por área (29-12-2026):** el reparto, los pendientes de cada área y las reglas para no pisarse están en `AREAS.md`.
 
 1. **Una tarea a la vez.** Se termina, se prueba (`npm test`) y se marca aquí antes de empezar otra.
 2. **Ideas nuevas van a «Ideas en espera»**, no se meten a mitad de otra tarea.
@@ -110,3 +112,4 @@ _(Anotar aquí lo nuevo que surja; se ordena antes de empezarlo.)_
 - 11-11-2026: verificación completa y creación de este plan.
 - 16-12-2026: migración al VPS y arreglos de sincronización entre equipos (v56 a v62).
 - 17-12-2026: copias cifradas a R2, vigilancia y avisos de healthchecks; ensayo de restauración correcto.
+- 29-12-2026: trabajo repartido en un chat por área (`AREAS.md`); licencias a mano, sin Wompi.
