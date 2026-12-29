@@ -21,7 +21,7 @@ Hoja de ruta y estado real del proyecto. **Al empezar cada sesión de trabajo: l
   - Para reinstalar o cambiar algo de esto: `../despliegue/scripts/respaldo-externo-desde-pc.ps1` y `vigilar-desde-pc.ps1` (piden sudo y las llaves en la terminal).
 
 **Lo que falta, en este orden:**
-1. **Licencia del bar:** vencía ~26-12-2026 y se bloquea a los 3 días. Revisarla en Central y dar «+30 días» si no se ha renovado. Las licencias se cobran **a mano, sin Wompi** (decisión del 29-12-2026); «Comprar» en la web abre WhatsApp.
+1. **Licencia del bar:** renovada el 29-12-2026 (la usuaria dio «+30 días» en Central). Próximo vencimiento hacia el **25-01-2027** (fecha calculada; confirmar en Central). Las licencias se cobran **a mano, sin Wompi** (decisión del 29-12-2026); «Comprar» en la web abre WhatsApp.
 2. **Resend al VPS** para que vuelva a funcionar «¿Olvidaste tu contraseña?» (la llave la escribe ella en la terminal). **Antes de apagar la nube vieja de Supabase**, comprobar por dónde entran los avisos de Wompi: las recargas de NetxStream pasan por el `wompi-webhook` de NexoBar. El instalador 1.2.1 va de último, cuando la web esté al 100 % (ver P1).
 3. **Ensayo de restauración una vez al mes** y comprobar de vez en cuando que los checks de healthchecks estén verdes. Hacer lo mismo para **NexoRetail** (tiene las copias pendientes; también el arreglo del buffer de nginx que se ofreció y no se hizo).
 4. Guardar los valores del `.env` del VPS en el gestor de contraseñas.
@@ -98,7 +98,7 @@ Hoja de ruta y estado real del proyecto. **Al empezar cada sesión de trabajo: l
 
 ### P2 — Mantenimiento
 - [ ] Actualizar `scratch/audit-security-and-bugs.js`: con los campos de dinero con punto de miles, el signo «-» se ignora («-1000» se lee como 1000). Por eso la verificación 3.4 se cae y la del cierre de caja negativo da un falso «vulnerable». En la app no se puede escribir un monto negativo.
-- [ ] `scratch/test-print-receipt.js` falla si el equipo no está en hora de Colombia: fijar la zona en la prueba (`process.env.TZ = 'America/Bogota'` al inicio) o comparar con la fecha calculada.
+- [x] `scratch/test-print-receipt.js` fallaba si el equipo no estaba en hora de Colombia: la prueba fija la zona al inicio (29-12-2026).
 - [ ] Reescribir `README.md`: todavía describe el prototipo «Brasa POS» offline sin nube.
 
 ### P3 — Mejoras futuras

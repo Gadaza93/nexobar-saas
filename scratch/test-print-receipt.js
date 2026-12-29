@@ -4,6 +4,9 @@
 // 2. Motor printReceipt: escritorio (window.desktop.printReceipt) y web (iframe invisible).
 // 3. Integración en app.js (ajustes de impresión, reimpresión, Ticket Z) y botón «Imprimir» en Facturas (modules.js).
 
+// Hora de Colombia fija: el ticket usa la hora del equipo y aquí se comparan fechas exactas.
+process.env.TZ = 'America/Bogota';
+
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');

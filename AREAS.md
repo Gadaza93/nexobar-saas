@@ -26,7 +26,7 @@ Modelo: **Opus** para dinero, sincronización, contraseñas, accesos, base de da
 ## Pendientes ahora
 | Área | Pendiente |
 |---|---|
-| Clientes y licencias | **Urgente:** el bar vencía ~26-12-2026 y se bloquea a los 3 días. Revisar en Central y, si no se ha renovado, dar «+30 días» |
+| Clientes y licencias | Bar renovado el 29-12-2026 (+30 días). Próximo vencimiento ~25-01-2027: cobrar y renovar antes |
 | Servidor y despliegue | **No apagar la nube vieja de Supabase (prevista ~13-01-2027) sin comprobar antes** por dónde entran los avisos de Wompi: las recargas de NetxStream pasan por el `wompi-webhook` de NexoBar |
 | Servidor y despliegue | Pasar Resend al VPS: hoy «¿Olvidaste tu contraseña?» no funciona |
 | Servidor y despliegue | Ensayo de restauración de enero y confirmar los avisos de copias y vigilancia en verde |
@@ -41,7 +41,7 @@ Modelo: **Opus** para dinero, sincronización, contraseñas, accesos, base de da
 ## Después
 | Área | Pendiente |
 |---|---|
-| Caja y operación | `scratch/test-print-receipt.js`: fijar la hora de Colombia; reescribir `README.md` |
+| Caja y operación | Reescribir `README.md` |
 | Servidor y despliegue | Cambios sueltos de la versión 1.2.0 (`package.json`, `package-lock.json`, `.assetsignore`) |
 | Servidor y despliegue | Instalador 1.2.1 de Windows (agregar antes los íconos a `build.files`): **de último**, cuando la web esté al 100 % |
 | Seguridad | Sesión en cookie `httpOnly` con proxy propio |
