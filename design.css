@@ -1762,3 +1762,86 @@ details.stock-log-card[open] > summary { margin-bottom: 14px; }
 .mobile-drawer .mobile-nav .nav-link.active .ico { color: var(--accent); }
 .mobile-drawer .mobile-nav .nav-link.active::before { left: -16px; top: 11px; bottom: 11px; }
 .mobile-drawer .mobile-shift-bar { margin-top: auto; border-radius: 10px; font-size: 13px; font-weight: 600; }
+
+/* ===== Retoques visuales ronda 3: Facturas ===== */
+#invoices > .section-heading h2 { display: none; } /* el título ya está en la barra de arriba */
+.invoice-head span.badge-edited { display: inline-block; width: fit-content; margin-top: 6px; color: var(--warn-ink); }
+#invoices .filter-search { max-width: none; }
+@media (max-width: 768px) {
+  #invoices .filter-date { flex: 1 1 100%; }
+  #invoices .filter-date input { flex: 1; min-width: 0; min-height: 40px; }
+  #invoices .filter-chip { flex: 1; min-height: 40px; }
+  #invoices .filter-select, #invoices .filter-search { flex: 1 1 100%; width: 100%; min-width: 0; min-height: 42px; }
+  /* Resumen en una sola fila: las facturas quedan a la vista */
+  #invoiceSummary.inventory-summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr); gap: 8px; }
+  #invoiceSummary .summary-item { padding: 11px 12px; }
+  #invoiceSummary .summary-item strong { font-size: 18px; white-space: nowrap; }
+  .invoice-actions { gap: 8px; }
+  .invoice-actions .mini-action { flex: 1; min-height: 40px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+}
+
+/* ===== Retoques visuales ronda 3: Reportes ===== */
+#stockReport > div { gap: 12px; }
+#stockReport > div > :last-child { text-align: right; }
+@media screen and (max-width: 768px) {
+  #reports .report-actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  #reports .report-actions button { min-height: 42px; }
+  #reports .report-actions button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* Pestañas completas: nada cortado al borde */
+  #reports .report-subtabs { overflow: visible; }
+  #reports .report-subtab { flex: 1 1 0; min-width: 0; padding: 10px 6px; white-space: normal; line-height: 1.25; }
+  #reports .subtab-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; border-bottom: 0; overflow: visible; }
+  #reports .subtab { border-bottom-color: var(--line); margin-bottom: 0; }
+  #reports .subtab.active { border-bottom-color: var(--accent); }
+  #reportFilters, #netFilters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #netFilters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #netFilters > .filter-chip { grid-column: span 2; }
+  #netFilters > .filter-chip[data-net-range="lastMonth"], #netFilters > .filter-chip[data-net-range="custom"] { grid-column: span 3; }
+  #netFilters > .net-custom-range:not([hidden]) { grid-column: 1 / -1; }
+  #reports .report-filters .filter-chip { padding-left: 4px; padding-right: 4px; min-height: 40px; }
+  #reportFilters .filter-date { grid-column: 1 / -1; }
+  #reportFilters .filter-date input { flex: 1; min-width: 0; min-height: 40px; }
+  #profitChart .chart-row, #categoryChart .chart-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 5px; font-size: 12px; }
+  #profitChart .chart-track, #categoryChart .chart-track { grid-column: 1 / -1; grid-row: 2; }
+  /* Inventario valorizado: una ficha por producto, sin deslizar de lado */
+  .inv-value-table, .inv-value-table tbody, .inv-value-table tfoot { display: block; }
+  .inv-value-table thead { display: none; }
+  .inv-value-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .inv-value-table td { border: 0; padding: 0; }
+  .inv-value-table td:not(:first-child) { text-align: left; }
+  .inv-value-table td:first-child { grid-column: 1 / -1; }
+  .inv-value-table td:not(:first-child)::before { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+  .inv-value-table td:nth-child(2)::before { content: 'Stock actual'; }
+  .inv-value-table td:nth-child(3)::before { content: 'Costo unitario'; }
+  .inv-value-table td:nth-child(4)::before { content: 'Total costo'; }
+  .inv-value-table td:nth-child(5)::before { content: 'Precio venta'; }
+  .inv-value-table td:nth-child(6)::before { content: 'Utilidad proyectada'; }
+  .inv-value-table tfoot tr { border-top: 2px solid var(--line); border-bottom: 0; }
+  .inv-value-table tfoot td:empty { display: none; }
+  .inv-value-table tfoot tr:first-child td:first-child { font-size: 14px; }
+  .inv-value-table tr:has(td[colspan]) { display: block; }
+}
+@media screen and (max-width: 768px) {
+  #stockReport > div { flex-direction: column; align-items: flex-start; gap: 2px; }
+  #stockReport > div > :last-child { text-align: left; }
+}
+@media (min-width: 769px) { #profitChart .chart-row { grid-template-columns: minmax(110px, 2fr) minmax(60px, 2fr) auto; } }
+/* Tendencias ensanchaba la pantalla del celular: las tarjetas no pueden crecer más que su columna */
+@media screen and (max-width: 680px) { #reports .report-layout { grid-template-columns: minmax(0, 1fr); } #hourChart, #weekdayChart { overflow-x: auto; } }
+/* 24 barras por hora en un celular: las cifras se encimaban (la hora pico ya se lee debajo) */
+@media screen and (max-width: 768px) { #hourChart .day-val { visibility: hidden; } #hourChart .day-label { font-size: 8px; letter-spacing: -.02em; } }
+
+/* ===== Retoques visuales ronda 3: Mi negocio ===== */
+#profile > .section-heading h2 { display: none; }
+@media screen and (max-width: 768px) {
+  /* Cuatro pestañas en dos filas: ninguna queda escondida */
+  #profile .subtab-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; border-bottom: 0; overflow: visible; }
+  #profile .subtab { border-bottom-color: var(--line); margin-bottom: 0; }
+  #profile .subtab.active { border-bottom-color: var(--accent); }
+  #profile .data-card .outline-button, #profile .data-card .primary-button { width: 100%; min-height: 44px; }
+}
+
+/* ===== Retoques visuales ronda 3: login ===== */
+.activation-brand .eyebrow { text-transform: none; } /* «NexoBar POS», no «Nexobar pos» */
+.activation-message:empty { min-height: 0; } /* sin hueco cuando no hay error */
+@media screen and (max-width: 768px) { .login-who .text-add-button { min-height: 40px; padding: 8px 0; } }

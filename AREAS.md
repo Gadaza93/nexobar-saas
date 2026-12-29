@@ -34,7 +34,7 @@ Modelo: **Opus** para dinero, sincronización, contraseñas, accesos, base de da
 | Caja y operación | Probar en el bar con dos equipos reales: categorías, turno de caja, meseros, fotos, cierres y facturas corregidas |
 | Seguridad | Probar el aislamiento entre negocios con dos cuentas de prueba, ahora en el VPS |
 | Seguridad | Arreglar `scratch/audit-security-and-bugs.js` (falso aviso con montos negativos) |
-| Diseño | Ronda 3 de retoques: Facturas, Reportes, Mi negocio y login; comprobar en un celular real |
+| Diseño | Comprobar la ronda 3 en un celular real; nombres de mesas cortados en el plano del celular |
 | Ventas y marketing | Decidir si `comercial-nexobar/` va al repositorio (sin `node_modules` ni videos) |
 | Ventas y marketing | Definir la próxima campaña y el seguimiento de prospectos en Central |
 
