@@ -1623,6 +1623,15 @@ body:has(#pos.active-view > #openMoneyBar:not([hidden])):not(:has(dialog[open]))
 .floor-dirty { margin: 10px 0 0; font-size: 12px; }
 @media (max-width: 768px) { .floor-designer-head .inline-actions { width: 100%; } .floor-designer-head .inline-actions button { flex: 1 1 140px; } .section-actions .table-view-toggle { order: -1; } }
 
+/* Celular: con 560 px el tablero quedaba de 54 px y los nombres salían cortados («Mes…»). El plano crece un poco (se
+   desliza con el dedo), el tablero usa casi todo su ancho y un nombre largo pasa a dos líneas. */
+@media screen and (max-width: 768px) {
+  .floorplan { min-width: 680px; padding: 16px; }
+  .floor-item.mostrador .floor-body { flex-direction: column; gap: 0.1em; } /* nombre arriba y total debajo */
+  .floor-item.mesa .floor-body { inset: 13.5% 2%;padding: 0.2em 3px 0.2em 9px; }
+  .floor-item.mesa .floor-name { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+}
+
 /* ---------- Arranque: el POS no se muestra hasta validar la terminal ----------
    index.html nace con html.is-booting; bootstrap() (app.js) la quita solo después de comprobar la vinculación y
    renderizar el estado real. Mientras tanto queda un fondo grafito (el mismo del modal de vinculación) y, si la
